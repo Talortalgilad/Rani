@@ -15,6 +15,8 @@ export type SoundName =
   | 'squish' | 'unsquish'
   // the chase of the balloons: a step (does not count in the cap of the effects), a jump, a landing, a star (pitch rises), a right gate, a squash
   | 'step' | 'jump' | 'land' | 'star' | 'gate' | 'squash'
+  // the surprises of the chase: the magnet, the shield, the lightning, an obstacle that flies aside, Shovi lets a balloon go, the giant, a balloon that was caught
+  | 'magnet' | 'shield' | 'zap' | 'whoosh' | 'drop' | 'giant' | 'pluck'
   | 'thock' | 'blast' | 'arpeggio' | 'streak' | 'trayin' | 'fanfare' | 'gentle';
 
 export interface SoundApi {
@@ -127,6 +129,33 @@ export const sound: SoundApi = {
         }
         case 'gate':
           notes([523.25, 659.25, 783.99, 1046.5], 0.07, 0.18, 'triangle', 0.26);
+          break;
+        case 'magnet':
+          // a rising hum with a small click at the end
+          tone(240, 0, 0.3, 'sawtooth', 0.09, 520);
+          tone(780, 0.28, 0.08, 'triangle', 0.18);
+          break;
+        case 'shield':
+          notes([587.33, 880], 0.08, 0.22, 'sine', 0.24);
+          tone(1174.66, 0.16, 0.2, 'triangle', 0.1);
+          break;
+        case 'zap':
+          tone(300, 0, 0.18, 'square', 0.1, 1400);
+          tone(1200, 0.1, 0.22, 'sawtooth', 0.08, 500);
+          break;
+        case 'whoosh':
+          tone(900, 0, 0.14, 'triangle', 0.1, 220);
+          break;
+        case 'drop':
+          tone(660, 0, 0.12, 'sine', 0.2, 990);
+          tone(990, 0.1, 0.16, 'sine', 0.15, 780);
+          break;
+        case 'giant':
+          tone(110, 0, 0.35, 'sine', 0.35, 190);
+          notes([261.63, 329.63, 392, 523.25], 0.09, 0.22, 'triangle', 0.25);
+          break;
+        case 'pluck':
+          notes([784, 988, 1318], 0.06, 0.12, 'triangle', 0.25);
           break;
         case 'squash':
           tone(260, 0, 0.22, 'sine', 0.3, 110);

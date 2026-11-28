@@ -51,7 +51,7 @@ const loadImage = (url: string): Promise<HTMLImageElement | null> =>
   });
 
 /** trimmed to its alpha and at most `max` px on the long side */
-function trimmed(im: HTMLImageElement, max: number): HTMLCanvasElement {
+export function trimmed(im: HTMLImageElement, max: number): HTMLCanvasElement {
   const c0 = document.createElement('canvas');
   c0.width = im.naturalWidth;
   c0.height = im.naturalHeight;

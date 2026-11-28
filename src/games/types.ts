@@ -20,6 +20,10 @@ export interface GameContext {
   /** Adds stars straight to the shared counter on the home screen. */
   addStars(n: number): void;
   getSettings(): AppState['settings'];
+  /** Set when another game sent her here for a moment (the chase: "make your own squishy"): the mode to open in, and who she comes back to when this game ends (`onExit` takes her back there). */
+  handoff?: { mode: 'free'; from: string };
+  /** Go to another game through the usual way (its gate), and ask it to open in a mode; `onExit` of that game brings her back to this one. */
+  openGame?(gameId: string, opts?: { mode: 'free' }): void;
   save<T>(key: string, value: T): void;
   load<T>(key: string, fallback: T): T;
 }

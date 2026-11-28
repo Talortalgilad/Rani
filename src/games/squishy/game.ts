@@ -119,9 +119,12 @@ export function createWorkshop(ctx: GameContext): Workshop {
     if (v.flat) root.classList.remove('with-view');
     return v;
   }
+  /** she came from the chase for "make your own squishy": free creation from the first step, and X (and the end) take her back to the chase */
+  const guest = ctx.handoff?.mode === 'free';
   const leaveToMenu = (): void => {
     persist();
     killView();
+    if (guest) return ctx.onExit();
     menu();
   };
 
@@ -691,6 +694,13 @@ export function createWorkshop(ctx: GameContext): Workshop {
       view?.bounce();
       fp.innerHTML = `<div class="sqg-done"><b>${esc(d.name)}</b><span>הסקווישי מוכן! שמרנו אותו על המדף.</span></div><div class="sqg-actions"><button type="button" class="sqg-go" id="dshelf">🪵 המדף שלי</button><button type="button" class="sqg-go alt" id="dnew">עוד סקווישי</button></div>`;
       void sayHe('sq_done').then(() => sayHe('sq_to_shelf'));
+      if (guest) {
+        // from the chase: the squishy is on the shelf, and the way back is one button
+        onX = () => ctx.onExit();
+        fp.querySelector('.sqg-actions')!.innerHTML = '<button type="button" class="sqg-go" id="dback">🎈 חזרה למרדף</button>';
+        fp.querySelector('#dback')!.addEventListener('click', () => (sound.play('pop', 640), ctx.onExit()));
+        return;
+      }
       onX = menu;
       fp.querySelector('#dshelf')!.addEventListener('click', () => (sound.play('pop', 640), shelf()));
       fp.querySelector('#dnew')!.addEventListener('click', () => (sound.play('pop', 640), stepMold()));
@@ -889,6 +899,12 @@ export function createWorkshop(ctx: GameContext): Workshop {
       onX = menu;
       acts.querySelector('#next')!.addEventListener('click', () => (sound.play('pop', 640), menu()));
       acts.querySelector('#home')!.addEventListener('click', () => (sound.play('pop', 640), menu()));
+      if (guest) {
+        // an order that was the unfinished draft, finished from the chase: the way back is one button
+        onX = () => ctx.onExit();
+        acts.innerHTML = '<button type="button" class="sqg-go" id="dback">🎈 חזרה למרדף</button>';
+        acts.querySelector('#dback')!.addEventListener('click', () => (sound.play('pop', 640), ctx.onExit()));
+      }
     };
     rows.forEach((x, i) => later(() => { marks[i].textContent = x.ok ? '✔' : '✖'; marks[i].classList.add(x.ok ? 'ok' : 'no'); sound.play(x.ok ? 'pop' : 'pop', x.ok ? 700 : 300); }, 1800 + i * 800));
     later(() => {
@@ -984,6 +1000,10 @@ export function createWorkshop(ctx: GameContext): Workshop {
     onX();
   });
   menu();
+  if (guest) {
+    // from the chase: an unfinished draft goes on from the step where it stopped; with none, a new squishy starts at the choice of the mold
+    resume();
+  }
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sqgame = { get store() { return store; }, get view() { return view; }, stepMold, stepSpoons, stepMix, stepPour, stepPaint, stepFace, stepSqueeze, stepFinish, shelf, menu };
   void OPEN_MOLDS;
   void STEP_ORDER;
