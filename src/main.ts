@@ -101,6 +101,15 @@ if (/[?&]runner(?:[=&]|$)/.test(location.search)) {
   }
   history.replaceState(null, '', `${location.pathname}#/runner`);
 }
+// `?diff` in the address opens the prototype of "What changed?" (stage 0) and cleans the address
+if (/[?&]diff(?:[=&]|$)/.test(location.search)) {
+  try {
+    sessionStorage.setItem('diff-lab', '1');
+  } catch {
+    /* ignore */
+  }
+  history.replaceState(null, '', `${location.pathname}#/diff`);
+}
 let current: Route = { name: 'home' };
 // a new version of the app switches in only in the lobby
 const updateCheck = initUpdate(() => current.name);
@@ -172,6 +181,24 @@ onRoute((route: Route) => {
       let gone = false;
       void import('./games/runner').then((m) => {
         if (!gone) mountGame('runner', m.default);
+      });
+      cleanup = () => {
+        gone = true;
+      };
+      break;
+    }
+    case 'diff': {
+      // "What changed?" (stage 0): only through its door in the parents area, or `?diff`
+      let ok = false;
+      try {
+        ok = sessionStorage.getItem('diff-lab') === '1';
+      } catch {
+        /* ignore */
+      }
+      if (!ok) return go({ name: 'home' }, { replace: true });
+      let gone = false;
+      void import('./games/diff').then((m) => {
+        if (!gone) mountGame('diff', m.default);
       });
       cleanup = () => {
         gone = true;

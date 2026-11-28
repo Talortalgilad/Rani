@@ -16,6 +16,8 @@ export type SoundName =
   // the chase of the balloons: a step (does not count in the cap of the effects), a jump, a landing, a star (pitch rises), a right gate, a squash
   | 'step' | 'jump' | 'land' | 'star' | 'gate' | 'squash'
   // the surprises of the chase: the magnet, the shield, the lightning, an obstacle that flies aside, Shovi lets a balloon go, the giant, a balloon that was caught
+  // "What changed?": a difference found, a little tick for a tap on an empty place (soft, never a bad sound)
+  | 'found' | 'nudge'
   | 'magnet' | 'shield' | 'zap' | 'whoosh' | 'drop' | 'giant' | 'pluck'
   | 'thock' | 'blast' | 'arpeggio' | 'streak' | 'trayin' | 'fanfare' | 'gentle';
 
@@ -129,6 +131,12 @@ export const sound: SoundApi = {
         }
         case 'gate':
           notes([523.25, 659.25, 783.99, 1046.5], 0.07, 0.18, 'triangle', 0.26);
+          break;
+        case 'found':
+          notes([659.25, 880, 1174.66], 0.07, 0.16, 'triangle', 0.24);
+          break;
+        case 'nudge':
+          tone(420, 0, 0.05, 'sine', 0.06, 380);
           break;
         case 'magnet':
           // a rising hum with a small click at the end

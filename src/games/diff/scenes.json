@@ -1,0 +1,35 @@
+{
+  "note": "The scenes of 'What changed?' (SPEC-diff.md 4). A scene is planned by hand: a picture for the background (a part of one that is already in the repo), and places. A place has where it stands (x, y: the middle of its bottom edge), the box a thing must fit in (w, h), its layer (higher is in front), and the pool that fills it. The scene is 1000 x 750; the ids of the pools are lists of the pictures of assets.json ('squish' is filled by the squishies of the shelf, or the ready ones).",
+  "scenes": [
+    {
+      "id": "picnic",
+      "title": "פיקניק על הדשא מול הקרנבל",
+      "w": 1000,
+      "h": 750,
+      "bg": { "src": "runner/bg/bg-runner-carnival.webp", "crop": [0, 560, 1080, 810] },
+      "blanket": { "top": [240, 548, 760, 548], "bottom": [150, 738, 850, 738], "colors": ["#ff7a8a", "#fff6e8"] },
+      "slots": [
+        { "id": "tree-left", "x": 140, "y": 482, "w": 210, "h": 270, "layer": 1, "pool": "tree" },
+        { "id": "tree-right", "x": 868, "y": 470, "w": 190, "h": 250, "layer": 1, "pool": "tree" },
+        { "id": "stall", "x": 690, "y": 448, "w": 170, "h": 170, "layer": 1, "pool": "stall" },
+        { "id": "sky", "x": 300, "y": 292, "w": 130, "h": 190, "layer": 0, "pool": "sky" },
+        { "id": "sit-left", "x": 330, "y": 612, "w": 170, "h": 190, "layer": 3, "pool": "char" },
+        { "id": "sit-mid", "x": 520, "y": 592, "w": 170, "h": 200, "layer": 2, "pool": "char" },
+        { "id": "sit-right", "x": 705, "y": 622, "w": 170, "h": 190, "layer": 3, "pool": "squish" },
+        { "id": "food-1", "x": 420, "y": 668, "w": 95, "h": 90, "layer": 4, "pool": "food" },
+        { "id": "food-2", "x": 585, "y": 672, "w": 95, "h": 90, "layer": 4, "pool": "food" },
+        { "id": "food-3", "x": 240, "y": 658, "w": 90, "h": 85, "layer": 4, "pool": "food" },
+        { "id": "toy", "x": 815, "y": 684, "w": 105, "h": 105, "layer": 5, "pool": "white" },
+        { "id": "corner", "x": 125, "y": 705, "w": 150, "h": 170, "layer": 5, "pool": "squish" }
+      ],
+      "pools": {
+        "tree": ["park:roundtree", "run:tree", "park:pine", "run:lollitree", "run:cottontree"],
+        "stall": ["park:popcorncart", "park:cottoncandycart", "park:icecreamstand", "park:lemonadestand", "park:balloonstand"],
+        "sky": ["park:balloons", "park:hotairballoon"],
+        "char": ["res:bunny", "res:kitty", "res:ninjacat", "res:panda", "res:unicorn", "res:sunny", "res:leafy", "res:avocado", "res:bee", "res:dino", "res:frog", "res:penguin", "res:puppy", "res:whale"],
+        "food": ["food:apple", "food:banana", "food:cake", "food:cheese", "food:chocolate", "food:cookie", "food:egg", "food:icecream", "food:lollipop", "food:pizza", "food:pasta", "food:milk", "food:candy"],
+        "white": ["white:ball", "white:kite", "white:hat", "white:car", "white:house", "white:butterfly", "white:flower", "white:heart", "white:star", "white:book"]
+      }
+    }
+  ]
+}

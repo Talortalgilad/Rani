@@ -1,0 +1,839 @@
+{
+ "res:bunny": {
+  "src": "english/squishies/bunny.webp",
+  "family": "bunny",
+  "bbox": [
+   0.23438,
+   0.05859,
+   0.76562,
+   0.93945
+  ],
+  "aspect": 0.6031
+ },
+ "res:kitty": {
+  "src": "english/squishies/kitty.webp",
+  "family": "cat",
+  "bbox": [
+   0.16016,
+   0.05859,
+   0.83789,
+   0.94141
+  ],
+  "aspect": 0.7677
+ },
+ "res:ninjacat": {
+  "src": "english/squishies/ninjacat.webp",
+  "family": "cat",
+  "bbox": [
+   0.10742,
+   0.05859,
+   0.89062,
+   0.94141
+  ],
+  "aspect": 0.8872
+ },
+ "res:panda": {
+  "src": "english/squishies/panda.webp",
+  "family": "panda",
+  "bbox": [
+   0.16797,
+   0.05859,
+   0.83203,
+   0.93945
+  ],
+  "aspect": 0.7539
+ },
+ "res:unicorn": {
+  "src": "english/squishies/unicorn.webp",
+  "family": "horse",
+  "bbox": [
+   0.14062,
+   0.05859,
+   0.85938,
+   0.94141
+  ],
+  "aspect": 0.8142
+ },
+ "res:sunny": {
+  "src": "english/squishies/sunny.webp",
+  "family": "sun",
+  "bbox": [
+   0.06055,
+   0.08594,
+   0.93945,
+   0.91211
+  ],
+  "aspect": 1.0638
+ },
+ "res:leafy": {
+  "src": "english/squishies/leafy.webp",
+  "family": "leaf",
+  "bbox": [
+   0.16797,
+   0.05859,
+   0.83203,
+   0.93945
+  ],
+  "aspect": 0.7539
+ },
+ "res:avocado": {
+  "src": "park/squishies/avocado.webp",
+  "family": "avocado",
+  "bbox": [
+   0.10156,
+   0.05859,
+   0.89648,
+   0.94141
+  ],
+  "aspect": 0.9004
+ },
+ "res:bee": {
+  "src": "park/squishies/bee.webp",
+  "family": "bee",
+  "bbox": [
+   0.12695,
+   0.05859,
+   0.87109,
+   0.94141
+  ],
+  "aspect": 0.8429
+ },
+ "res:dino": {
+  "src": "park/squishies/dino.webp",
+  "family": "dino",
+  "bbox": [
+   0.1582,
+   0.05859,
+   0.8418,
+   0.93945
+  ],
+  "aspect": 0.7761
+ },
+ "res:frog": {
+  "src": "park/squishies/frog.webp",
+  "family": "frog",
+  "bbox": [
+   0.19727,
+   0.05859,
+   0.80273,
+   0.94141
+  ],
+  "aspect": 0.6858
+ },
+ "res:kitten": {
+  "src": "park/squishies/kitten.webp",
+  "family": "cat",
+  "bbox": [
+   0.20508,
+   0.05859,
+   0.79492,
+   0.94141
+  ],
+  "aspect": 0.6681
+ },
+ "res:penguin": {
+  "src": "park/squishies/penguin.webp",
+  "family": "penguin",
+  "bbox": [
+   0.08008,
+   0.05859,
+   0.91992,
+   0.94141
+  ],
+  "aspect": 0.9513
+ },
+ "res:puppy": {
+  "src": "park/squishies/puppy.webp",
+  "family": "dog",
+  "bbox": [
+   0.12109,
+   0.05859,
+   0.87891,
+   0.93945
+  ],
+  "aspect": 0.8603
+ },
+ "res:whale": {
+  "src": "park/squishies/whale.webp",
+  "family": "whale",
+  "bbox": [
+   0.05859,
+   0.19141,
+   0.93945,
+   0.80664
+  ],
+  "aspect": 1.4318
+ },
+ "food:apple": {
+  "src": "english/words/apple.webp",
+  "family": "apple",
+  "bbox": [
+   0.09375,
+   0.05859,
+   0.90625,
+   0.94141
+  ],
+  "aspect": 0.9203
+ },
+ "food:banana": {
+  "src": "english/words/banana.webp",
+  "family": "banana",
+  "bbox": [
+   0.07031,
+   0.05859,
+   0.92969,
+   0.94141
+  ],
+  "aspect": 0.9734
+ },
+ "food:cake": {
+  "src": "english/words/cake.webp",
+  "family": "cake",
+  "bbox": [
+   0.05859,
+   0.08789,
+   0.93945,
+   0.91211
+  ],
+  "aspect": 1.0687
+ },
+ "food:cupcake": {
+  "src": "english/words/cupcake.webp",
+  "family": "cake",
+  "bbox": [
+   0.15234,
+   0.06055,
+   0.8457,
+   0.93945
+  ],
+  "aspect": 0.7889
+ },
+ "food:cheese": {
+  "src": "english/words/cheese.webp",
+  "family": "cheese",
+  "bbox": [
+   0.05859,
+   0.0918,
+   0.93945,
+   0.90625
+  ],
+  "aspect": 1.0815
+ },
+ "food:chocolate": {
+  "src": "english/words/chocolate.webp",
+  "family": "chocolate",
+  "bbox": [
+   0.09375,
+   0.05859,
+   0.90625,
+   0.94141
+  ],
+  "aspect": 0.9203
+ },
+ "food:cookie": {
+  "src": "english/words/cookie.webp",
+  "family": "roundsweet",
+  "bbox": [
+   0.06641,
+   0.05859,
+   0.93359,
+   0.94141
+  ],
+  "aspect": 0.9823
+ },
+ "food:donut": {
+  "src": "english/words/donut.webp",
+  "family": "roundsweet",
+  "bbox": [
+   0.06055,
+   0.05859,
+   0.93945,
+   0.94141
+  ],
+  "aspect": 0.9956
+ },
+ "food:egg": {
+  "src": "english/words/egg.webp",
+  "family": "egg",
+  "bbox": [
+   0.0625,
+   0.21875,
+   0.9375,
+   0.7793
+  ],
+  "aspect": 1.561
+ },
+ "food:icecream": {
+  "src": "english/words/icecream.webp",
+  "family": "icecream",
+  "bbox": [
+   0.25,
+   0.06055,
+   0.75,
+   0.93945
+  ],
+  "aspect": 0.5689
+ },
+ "food:lollipop": {
+  "src": "english/words/lollipop.webp",
+  "family": "lollipop",
+  "bbox": [
+   0.21289,
+   0.05859,
+   0.78711,
+   0.93945
+  ],
+  "aspect": 0.6519
+ },
+ "food:pizza": {
+  "src": "english/words/pizza.webp",
+  "family": "pizza",
+  "bbox": [
+   0.05859,
+   0.20703,
+   0.93945,
+   0.79297
+  ],
+  "aspect": 1.5033
+ },
+ "food:pasta": {
+  "src": "english/words/pasta.webp",
+  "family": "pasta",
+  "bbox": [
+   0.05859,
+   0.17383,
+   0.93945,
+   0.82617
+  ],
+  "aspect": 1.3503
+ },
+ "food:milk": {
+  "src": "english/words/milk.webp",
+  "family": "milk",
+  "bbox": [
+   0.17188,
+   0.05859,
+   0.82617,
+   0.94141
+  ],
+  "aspect": 0.7411
+ },
+ "food:candy": {
+  "src": "english/words/candy.webp",
+  "family": "candy",
+  "bbox": [
+   0.06445,
+   0.05859,
+   0.93555,
+   0.93945
+  ],
+  "aspect": 0.9889
+ },
+ "white:ball": {
+  "src": "english/paint/ball.webp",
+  "family": "w-ball",
+  "white": true,
+  "bbox": [
+   0.05859,
+   0.06055,
+   0.94141,
+   0.9375
+  ],
+  "aspect": 1.0067
+ },
+ "white:kite": {
+  "src": "english/paint/kite.webp",
+  "family": "w-kite",
+  "white": true,
+  "bbox": [
+   0.08594,
+   0.05859,
+   0.91406,
+   0.94141
+  ],
+  "aspect": 0.938
+ },
+ "white:hat": {
+  "src": "english/paint/hat.webp",
+  "family": "w-hat",
+  "white": true,
+  "bbox": [
+   0.05859,
+   0.22461,
+   0.93945,
+   0.77344
+  ],
+  "aspect": 1.605
+ },
+ "white:car": {
+  "src": "english/paint/car.webp",
+  "family": "w-car",
+  "white": true,
+  "bbox": [
+   0.05859,
+   0.12695,
+   0.93945,
+   0.87305
+  ],
+  "aspect": 1.1806
+ },
+ "white:house": {
+  "src": "english/paint/house.webp",
+  "family": "w-house",
+  "white": true,
+  "bbox": [
+   0.05859,
+   0.0918,
+   0.93945,
+   0.9082
+  ],
+  "aspect": 1.079
+ },
+ "white:butterfly": {
+  "src": "english/paint/butterfly.webp",
+  "family": "w-butterfly",
+  "white": true,
+  "bbox": [
+   0.05859,
+   0.12695,
+   0.93945,
+   0.87109
+  ],
+  "aspect": 1.1837
+ },
+ "white:flower": {
+  "src": "english/paint/flower.webp",
+  "family": "w-flower",
+  "white": true,
+  "bbox": [
+   0.24219,
+   0.05859,
+   0.75781,
+   0.93945
+  ],
+  "aspect": 0.5854
+ },
+ "white:heart": {
+  "src": "english/paint/heart.webp",
+  "family": "w-heart",
+  "white": true,
+  "bbox": [
+   0.05859,
+   0.08984,
+   0.94141,
+   0.9082
+  ],
+  "aspect": 1.0788
+ },
+ "white:star": {
+  "src": "english/paint/star.webp",
+  "family": "w-star",
+  "white": true,
+  "bbox": [
+   0.07617,
+   0.05859,
+   0.92188,
+   0.93945
+  ],
+  "aspect": 0.9601
+ },
+ "white:book": {
+  "src": "english/paint/book.webp",
+  "family": "w-book",
+  "white": true,
+  "bbox": [
+   0.05859,
+   0.1543,
+   0.94141,
+   0.8457
+  ],
+  "aspect": 1.2769
+ },
+ "white:balloon": {
+  "src": "english/paint/balloon.webp",
+  "family": "w-balloon",
+  "white": true,
+  "bbox": [
+   0.19727,
+   0.05859,
+   0.80078,
+   0.94141
+  ],
+  "aspect": 0.6836
+ },
+ "white:shirt": {
+  "src": "english/paint/shirt.webp",
+  "family": "w-shirt",
+  "white": true,
+  "bbox": [
+   0.05859,
+   0.10156,
+   0.93945,
+   0.89648
+  ],
+  "aspect": 1.1081
+ },
+ "park:roundtree": {
+  "src": "park/items/roundtree.webp",
+  "family": "tree",
+  "bbox": [
+   0.13281,
+   0.05859,
+   0.86719,
+   0.94141
+  ],
+  "aspect": 0.8319
+ },
+ "park:pine": {
+  "src": "park/items/pine.webp",
+  "family": "pine",
+  "bbox": [
+   0.19141,
+   0.05859,
+   0.80859,
+   0.93945
+  ],
+  "aspect": 0.7007
+ },
+ "park:bush": {
+  "src": "park/items/bush.webp",
+  "family": "bush",
+  "bbox": [
+   0.05859,
+   0.07812,
+   0.94141,
+   0.92188
+  ],
+  "aspect": 1.0463
+ },
+ "park:flowerbed": {
+  "src": "park/items/flowerbed.webp",
+  "family": "flowers",
+  "bbox": [
+   0.05859,
+   0.17578,
+   0.93945,
+   0.82422
+  ],
+  "aspect": 1.3584
+ },
+ "park:rock": {
+  "src": "park/items/rock.webp",
+  "family": "rock",
+  "bbox": [
+   0.05859,
+   0.11719,
+   0.93945,
+   0.88086
+  ],
+  "aspect": 1.1535
+ },
+ "park:bench": {
+  "src": "park/items/bench.webp",
+  "family": "bench",
+  "bbox": [
+   0.05859,
+   0.15039,
+   0.93945,
+   0.84961
+  ],
+  "aspect": 1.2598
+ },
+ "park:parklamp": {
+  "src": "park/items/parklamp.webp",
+  "family": "lamp",
+  "bbox": [
+   0.38086,
+   0.06055,
+   0.61719,
+   0.93945
+  ],
+  "aspect": 0.2689
+ },
+ "park:hotairballoon": {
+  "src": "park/items/hotairballoon.webp",
+  "family": "airballoon",
+  "bbox": [
+   0.18359,
+   0.05859,
+   0.81641,
+   0.94141
+  ],
+  "aspect": 0.7168
+ },
+ "park:balloons": {
+  "src": "park/items/balloons.webp",
+  "family": "balloons",
+  "bbox": [
+   0.14453,
+   0.05859,
+   0.85547,
+   0.93945
+  ],
+  "aspect": 0.8071
+ },
+ "park:cottoncandycart": {
+  "src": "park/items/cottoncandycart.webp",
+  "family": "cart",
+  "bbox": [
+   0.16602,
+   0.05859,
+   0.83398,
+   0.93945
+  ],
+  "aspect": 0.7583
+ },
+ "park:popcorncart": {
+  "src": "park/items/popcorncart.webp",
+  "family": "cart2",
+  "bbox": [
+   0.13867,
+   0.05859,
+   0.85938,
+   0.93945
+  ],
+  "aspect": 0.8182
+ },
+ "park:icecreamstand": {
+  "src": "park/items/icecreamstand.webp",
+  "family": "stand",
+  "bbox": [
+   0.13281,
+   0.05859,
+   0.86719,
+   0.94141
+  ],
+  "aspect": 0.8319
+ },
+ "park:lemonadestand": {
+  "src": "park/items/lemonadestand.webp",
+  "family": "stand2",
+  "bbox": [
+   0.13672,
+   0.05859,
+   0.86133,
+   0.94141
+  ],
+  "aspect": 0.8208
+ },
+ "park:balloonstand": {
+  "src": "park/items/balloonstand.webp",
+  "family": "balloonstand",
+  "bbox": [
+   0.11719,
+   0.05859,
+   0.88281,
+   0.93945
+  ],
+  "aspect": 0.8692
+ },
+ "park:picnictable": {
+  "src": "park/items/picnictable.webp",
+  "family": "table",
+  "bbox": [
+   0.05859,
+   0.2207,
+   0.94141,
+   0.7793
+  ],
+  "aspect": 1.5804
+ },
+ "run:tent": {
+  "src": "runner/items/tent.webp",
+  "family": "tent",
+  "bbox": [
+   0.16992,
+   0.04883,
+   0.83008,
+   0.94922
+  ],
+  "aspect": 0.7332
+ },
+ "run:lollitree": {
+  "src": "runner/items/lollitree.webp",
+  "family": "lollitree",
+  "bbox": [
+   0.2207,
+   0.04883,
+   0.77734,
+   0.94922
+  ],
+  "aspect": 0.6182
+ },
+ "run:cottontree": {
+  "src": "runner/items/cottontree.webp",
+  "family": "cottontree",
+  "bbox": [
+   0.17578,
+   0.04883,
+   0.82227,
+   0.95117
+  ],
+  "aspect": 0.7165
+ },
+ "run:tree": {
+  "src": "runner/items/tree.webp",
+  "family": "tree",
+  "bbox": [
+   0.13086,
+   0.05078,
+   0.86719,
+   0.94922
+  ],
+  "aspect": 0.8196
+ },
+ "run:flags": {
+  "src": "runner/items/flags.webp",
+  "family": "flags",
+  "bbox": [
+   0.11328,
+   0.05078,
+   0.88477,
+   0.94922
+  ],
+  "aspect": 0.8587
+ },
+ "run:haybale": {
+  "src": "runner/items/haybale.webp",
+  "family": "haybale",
+  "bbox": [
+   0.04883,
+   0.06836,
+   0.94922,
+   0.93164
+  ],
+  "aspect": 1.043
+ },
+ "sq:cat": {
+  "src": "squishy/shapes/cat.webp",
+  "family": "sq-cat",
+  "squishy": true,
+  "bbox": [
+   0.12891,
+   0.05859,
+   0.86914,
+   0.94141
+  ],
+  "aspect": 0.8385
+ },
+ "sq:dog": {
+  "src": "squishy/shapes/dog.webp",
+  "family": "sq-dog",
+  "squishy": true,
+  "bbox": [
+   0.16211,
+   0.05859,
+   0.83789,
+   0.93945
+  ],
+  "aspect": 0.7672
+ },
+ "sq:rabbit": {
+  "src": "squishy/shapes/rabbit.webp",
+  "family": "sq-rabbit",
+  "squishy": true,
+  "bbox": [
+   0.23242,
+   0.05859,
+   0.76758,
+   0.94141
+  ],
+  "aspect": 0.6062
+ },
+ "sq:lion": {
+  "src": "squishy/shapes/lion.webp",
+  "family": "sq-lion",
+  "squishy": true,
+  "bbox": [
+   0.1543,
+   0.05859,
+   0.84375,
+   0.93945
+  ],
+  "aspect": 0.7827
+ },
+ "sq:monkey": {
+  "src": "squishy/shapes/monkey.webp",
+  "family": "sq-monkey",
+  "squishy": true,
+  "bbox": [
+   0.11523,
+   0.05859,
+   0.88281,
+   0.93945
+  ],
+  "aspect": 0.8714
+ },
+ "sq:bird": {
+  "src": "squishy/shapes/bird.webp",
+  "family": "sq-bird",
+  "squishy": true,
+  "bbox": [
+   0.10156,
+   0.05859,
+   0.89844,
+   0.94141
+  ],
+  "aspect": 0.9027
+ },
+ "sq:elephant": {
+  "src": "squishy/shapes/elephant.webp",
+  "family": "sq-elephant",
+  "squishy": true,
+  "bbox": [
+   0.12109,
+   0.05859,
+   0.87695,
+   0.93945
+  ],
+  "aspect": 0.8581
+ },
+ "sq:giraffe": {
+  "src": "squishy/shapes/giraffe.webp",
+  "family": "sq-giraffe",
+  "squishy": true,
+  "bbox": [
+   0.20117,
+   0.05859,
+   0.79883,
+   0.94141
+  ],
+  "aspect": 0.677
+ },
+ "sq:cupcake": {
+  "src": "squishy/shapes/cupcake.webp",
+  "family": "sq-cupcake",
+  "squishy": true,
+  "bbox": [
+   0.17188,
+   0.05859,
+   0.82617,
+   0.93945
+  ],
+  "aspect": 0.7428
+ },
+ "sq:donut": {
+  "src": "squishy/shapes/donut.webp",
+  "family": "sq-donut",
+  "squishy": true,
+  "bbox": [
+   0.05859,
+   0.06055,
+   0.94141,
+   0.93945
+  ],
+  "aspect": 1.0045
+ },
+ "sq:icecream": {
+  "src": "squishy/shapes/icecream.webp",
+  "family": "sq-icecream",
+  "squishy": true,
+  "bbox": [
+   0.1875,
+   0.05859,
+   0.8125,
+   0.94141
+  ],
+  "aspect": 0.708
+ }
+}

@@ -176,6 +176,12 @@ export function renderParent(root: HTMLElement): () => void {
         <button class="btn alt" id="runner-lab">🎈 פתיחת הניסוי</button>
       </section>
 
+      <section class="p-card">
+        <h2>ניסוי: מה השתנה?</h2>
+        <div class="p-sub">אב-טיפוס זמני (שלב 0): שתי תמונות כמעט זהות, ורני מוצאת מה השתנה ביניהן. סצנה אחת, בלי הקלטות.</div>
+        <button class="btn alt" id="diff-lab">🔍 פתיחת הניסוי</button>
+      </section>
+
       <section class="p-card danger">
         <h2>איפוס התקדמות</h2>
         ${
@@ -274,6 +280,14 @@ export function renderParent(root: HTMLElement): () => void {
         /* ignore */
       }
       go({ name: 'runner' });
+    });
+    root.querySelector('#diff-lab')?.addEventListener('click', () => {
+      try {
+        sessionStorage.setItem('diff-lab', '1');
+      } catch {
+        /* ignore */
+      }
+      go({ name: 'diff' });
     });
     root.querySelector('#squishy-lab')?.addEventListener('click', () => {
       // the one door of the prototype (main.ts lets only this one in)
