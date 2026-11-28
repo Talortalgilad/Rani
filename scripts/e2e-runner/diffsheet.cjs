@@ -2,6 +2,7 @@
 const { chromium } = require('playwright'); const fs = require('fs');
 const dir = process.argv[2]; fs.mkdirSync(dir, { recursive: true });
 const seeds = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1111, 1212, 1313];
+// four pictures of each of the fineness 1, 2 and 3
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   // a shelf with two squishies of her own, so that the pictures show them
@@ -14,7 +15,7 @@ const seeds = [101, 202, 303, 404, 505, 606, 707, 808, 909, 1111, 1212, 1313];
   await p.goto('http://localhost:5330/?diff'); await p.waitForFunction(() => window.__diff && __diff.ready(), null, { timeout: 60000 }); await p.evaluate(() => document.querySelector('[data-go]')?.click());
   const meta = [];
   for (let i = 0; i < seeds.length; i++) {
-    const lv = { count: 3 + (i % 3), fineness: 1 + (i % 4) };
+    const lv = { count: 3 + (i % 3), fineness: 1 + Math.floor(i / 4) };
     await p.evaluate(([s, l]) => { __diff.level = l; __diff.next(s); }, [seeds[i], lv]); await p.waitForTimeout(500);
     const frames = await p.$$('.df-frame'); for (let k = 0; k < 2; k++) await frames[k].screenshot({ path: `${dir}/p${i}-${k}.png` });
     meta.push(await p.evaluate(() => ({ seed: __diff.pic.seed, level: __diff.pic.level, attempts: __diff.pic.attempts, diffs: __diff.pic.diffs.map((d) => ({ type: d.type, slot: d.slot, a: d.a && { kind: d.a.kind, x: d.a.x, y: d.a.y, w: d.a.w, h: d.a.h }, b: d.b && { kind: d.b.kind, x: d.b.x, y: d.b.y, w: d.b.w, h: d.b.h } })) })));

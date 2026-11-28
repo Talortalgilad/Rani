@@ -23,6 +23,12 @@ for id, fam in [('avocado', 'avocado'), ('bee', 'bee'), ('dino', 'dino'), ('frog
 for id, fam in [('apple', 'apple'), ('banana', 'banana'), ('cake', 'cake'), ('cupcake', 'cake'), ('cheese', 'cheese'), ('chocolate', 'chocolate'), ('cookie', 'roundsweet'), ('donut', 'roundsweet'),
                 ('egg', 'egg'), ('icecream', 'icecream'), ('lollipop', 'lollipop'), ('pizza', 'pizza'), ('pasta', 'pasta'), ('milk', 'milk'), ('candy', 'candy')]:
     add('food:' + id, f'english/words/{id}.webp', fam)
+# the colour that a food shows (the one that the eye sees first): a small food is swapped only for one of a clearly different colour (not a near one: see NEAR_TONES in gen.ts)
+TONE = {'apple': 'red', 'banana': 'yellow', 'cheese': 'yellow', 'egg': 'yellow', 'chocolate': 'brown', 'cookie': 'brown', 'pizza': 'orange', 'pasta': 'orange', 'icecream': 'pink', 'cake': 'pink',
+        'cupcake': 'pink', 'milk': 'white', 'candy': 'rainbow', 'lollipop': 'rainbow', 'donut': 'pink'}
+for id, d in list(A.items()):
+    if id.startswith('food:'):
+        d['tone'] = TONE[id[5:]]
 # the white things of the English game: they are painted (the colour is multiplied over them)
 for id in ['ball', 'kite', 'hat', 'car', 'house', 'butterfly', 'flower', 'heart', 'star', 'book', 'balloon', 'shirt']:
     add('white:' + id, f'english/paint/{id}.webp', 'w-' + id, white=True)

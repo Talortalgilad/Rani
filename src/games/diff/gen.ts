@@ -22,18 +22,26 @@ export const EDGE = 8 * PX;
 export const MAX_COVER = 0.3;
 export const MAX_PER_QUARTER = 2;
 export const MIN_HUE = 60;
+/** a small thing is 48 px at least on its longer side on a screen 360 wide (the picture there is 328 px wide) */
+export const MIN_SMALL = (48 * IMG_W) / 328;
+/** the circle round what was found: at most 40% of the width of the picture (all of it, with its white edge) and always inside the picture */
+export const RING_MAX = 0.4 * IMG_W;
+export const RING_PAD = 9;
 export const MIN_COUNT = 3;
 export const MAX_COUNT = 7;
 
-export interface Asset { src: string; family: string; white?: boolean; squishy?: boolean; bbox: [number, number, number, number]; aspect: number }
+export interface Asset { src: string; family: string; white?: boolean; squishy?: boolean; /** the colour that a food shows (food only) */ tone?: string; bbox: [number, number, number, number]; aspect: number }
 export const ASSETS = assetsJson as unknown as Record<string, Asset>;
-export interface Slot { id: string; x: number; y: number; w: number; h: number; layer: number; pool: string }
+/** `size`: a big place changes from fineness 1, a small one (the food, the toy) only from 3; `minSide`: a small thing is drawn with its longer side this long (and not smaller) */
+export interface Slot { id: string; x: number; y: number; w: number; h: number; layer: number; pool: string; size: 'big' | 'small'; minSide?: number; /** a soft shadow under it (not for what is in the sky) */ shadow?: boolean }
 export interface Scene {
   id: string;
   title: string;
   w: number;
   h: number;
-  bg: { src: string; crop: [number, number, number, number] };
+  bg: { src: string; crop: [number, number, number, number]; /** a picture made for the scene (the whole picture, the blanket in it): when the file is there it is the background and the blanket of the code is not drawn */ dedicated?: string };
+  /** where the blanket of the picture is: [y, left x, right x] of its far edge and of its near edge; what sits on it stands inside */
+  blanketArea?: { top: [number, number, number]; bottom: [number, number, number] };
   blanket: { top: [number, number, number, number]; bottom: [number, number, number, number]; colors: [string, string] };
   slots: Slot[];
   pools: Record<string, string[]>;
@@ -138,6 +146,10 @@ export function turnColors(colors: RGB[], turn: number): RGB[] {
   });
 }
 
+/** foods that show a near colour (a yellow egg and a yellow banana, a red apple and an orange pizza): one is never swapped for the other */
+const NEAR_TONES: Record<string, string[]> = { red: ['orange', 'pink', 'brown'], orange: ['red', 'yellow', 'brown'], yellow: ['orange', 'white'], brown: ['red', 'orange'], pink: ['red', 'rainbow', 'white'], white: ['yellow', 'pink'], rainbow: ['pink'] };
+export const tonesClear = (a: string | undefined, b: string | undefined): boolean => !!a && !!b && a !== b && !(NEAR_TONES[a] ?? []).includes(b) && !(NEAR_TONES[b] ?? []).includes(a);
+
 // ---------------------------------------------------------------- the things
 const fitItem = (slot: Slot, kind: string, scale = 1): { x: number; y: number; w: number; h: number } => {
   const a = ASSETS[kind];
@@ -149,6 +161,8 @@ const fitItem = (slot: Slot, kind: string, scale = 1): { x: number; y: number; w
   }
   return { x: slot.x - w / 2, y: slot.y - h, w, h };
 };
+/** how big a thing is drawn in its place: a small thing exactly the size of its place, the others a little different from picture to picture */
+const scaleFor = (slot: Slot, rng: Rng): number => (slot.minSide ? 1 : 0.9 + rng() * 0.1);
 const rectOf = (i: Item): Rect => ({ x: i.x, y: i.y, w: i.w, h: i.h });
 /** the order of drawing: the layer, then the lower on the picture is the nearer */
 export const drawOrder = (items: Item[]): Item[] => [...items].sort((p, q) => p.layer - q.layer || p.y + p.h - (q.y + q.h));
@@ -180,6 +194,8 @@ function tapRect(a: Item | null, b: Item | null): Rect {
   return { x: Math.min(IMG_W - w, Math.max(0, cx - w / 2)), y: Math.min(IMG_H - h, Math.max(0, cy - h / 2)), w, h };
 }
 const center = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2];
+/** 0: the upper half of the picture, 1: the lower */
+const halfOf = (r: Rect): number => (center(r)[1] < IMG_H / 2 ? 0 : 1);
 const quarter = (r: Rect): number => {
   const [cx, cy] = center(r);
   return (cx < IMG_W / 2 ? 0 : 1) + (cy < IMG_H / 2 ? 0 : 2);
@@ -210,14 +226,14 @@ function fill(rng: Rng, scene: Scene, squishies: SquishyPick[]): Item[] {
       const s = pick(rng, free);
       usedSq.add(s.id);
       usedKinds.add(`sq:${s.shape}`);
-      items.push({ slot: slot.id, kind: `sq:${s.shape}`, sq: s.id, colors: s.colors.map((c) => [...c] as RGB), layer: slot.layer, ...fitItem(slot, `sq:${s.shape}`, 0.9 + rng() * 0.1) });
+      items.push({ slot: slot.id, kind: `sq:${s.shape}`, sq: s.id, colors: s.colors.map((c) => [...c] as RGB), layer: slot.layer, ...fitItem(slot, `sq:${s.shape}`, scaleFor(slot, rng)) });
       continue;
     }
     const pool = scene.pools[slot.pool].filter((k) => !usedFamilies.has(ASSETS[k].family));
     const kind = pick(rng, pool);
     usedKinds.add(kind);
     usedFamilies.add(ASSETS[kind].family);
-    const it: Item = { slot: slot.id, kind, layer: slot.layer, ...fitItem(slot, kind, 0.9 + rng() * 0.1) };
+    const it: Item = { slot: slot.id, kind, layer: slot.layer, ...fitItem(slot, kind, scaleFor(slot, rng)) };
     if (ASSETS[kind].white) it.tint = pick(rng, TINTS);
     items.push(it);
   }
@@ -233,20 +249,26 @@ function options(rng: Rng, scene: Scene, a: Item[], level: Level, squishies: Squ
   const familiesUsed = new Set(a.map((i) => ASSETS[i.kind]?.family));
   for (const it of a) {
     const slot = scene.slots.find((s) => s.id === it.slot)!;
+    // fineness 1 and 2: only the big things change; the food and the toy from 3
+    if (slot.size === 'small' && level.fineness < 3) continue;
     out.push({ type: 'missing', slot: it.slot, a: it, b: null });
     // another thing of another family, not already in the picture
     if (slot.pool !== 'squish') {
       const own = ASSETS[it.kind].family;
-      const alts = scene.pools[slot.pool].filter((k) => ASSETS[k].family !== own && !familiesUsed.has(ASSETS[k].family) && !kindsUsed.has(k));
+      // a small food is swapped only for a food of a clearly different colour; a small toy, for a toy painted a different colour
+      const alts = scene.pools[slot.pool].filter((k) => ASSETS[k].family !== own && !familiesUsed.has(ASSETS[k].family) && !kindsUsed.has(k) && (slot.size !== 'small' || !ASSETS[it.kind].tone || tonesClear(ASSETS[it.kind].tone, ASSETS[k].tone)));
       for (const k of shuffle(rng, alts).slice(0, 3)) {
-        const b: Item = { slot: it.slot, kind: k, layer: it.layer, ...fitItem(slot, k, 0.9 + rng() * 0.1) };
-        if (ASSETS[k].white) b.tint = pick(rng, TINTS);
+        const b: Item = { slot: it.slot, kind: k, layer: it.layer, ...fitItem(slot, k, scaleFor(slot, rng)) };
+        if (ASSETS[k].white) {
+          const far = it.tint ? TINTS.filter((t) => hueDiff(tintHue(it.tint!), tintHue(t)) >= MIN_HUE) : TINTS;
+          b.tint = pick(rng, far);
+        }
         out.push({ type: 'swap', slot: it.slot, a: it, b });
       }
     } else {
       // a squishy is swapped for another squishy of another mold (a different picture of the same pool)
       const alts = squishies.filter((s) => !kindsUsed.has(`sq:${s.shape}`) && !a.some((x) => x.sq === s.id));
-      for (const s of shuffle(rng, alts).slice(0, 2)) out.push({ type: 'swap', slot: it.slot, a: it, b: { slot: it.slot, kind: `sq:${s.shape}`, sq: s.id, colors: s.colors.map((c) => [...c] as RGB), layer: it.layer, ...fitItem(slot, `sq:${s.shape}`, 0.9 + rng() * 0.1) } });
+      for (const s of shuffle(rng, alts).slice(0, 2)) out.push({ type: 'swap', slot: it.slot, a: it, b: { slot: it.slot, kind: `sq:${s.shape}`, sq: s.id, colors: s.colors.map((c) => [...c] as RGB), layer: it.layer, ...fitItem(slot, `sq:${s.shape}`, scaleFor(slot, rng)) } });
     }
     if (level.fineness >= 2) {
       if (it.tint) {
@@ -289,20 +311,25 @@ function attemptOnce(rng: Rng, scene: Scene, level: Level, squishies: SquishyPic
     return out;
   };
   const taken: Option[] = [];
-  for (const o of ordered) {
-    if (taken.length >= level.count) break;
-    if (taken.some((t) => t.slot === o.slot)) continue;
+  /** one more difference, if it keeps every rule with the ones that are already chosen */
+  const admit = (o: Option): boolean => {
+    if (taken.length >= level.count || taken.some((t) => t.slot === o.slot)) return false;
     const rect = tapRect(o.a, o.b);
-    if (nearEdge(rectOf(o.a)) || (o.b && nearEdge(rectOf(o.b)))) continue;
-    if (chosen.some((d) => Math.hypot(center(d.rect)[0] - center(rect)[0], center(d.rect)[1] - center(rect)[1]) < MIN_APART)) continue;
-    if (chosen.filter((d) => quarter(d.rect) === quarter(rect)).length >= MAX_PER_QUARTER) continue;
-    const trial = [...taken, o];
-    const b = bFor(trial);
-    if (covered(o.a, a) > MAX_COVER) continue;
-    if (o.b && covered(b.find((x) => x.slot === o.slot)!, b) > MAX_COVER) continue;
+    if (nearEdge(rectOf(o.a)) || (o.b && nearEdge(rectOf(o.b)))) return false;
+    if (chosen.some((d) => Math.hypot(center(d.rect)[0] - center(rect)[0], center(d.rect)[1] - center(rect)[1]) < MIN_APART)) return false;
+    if (chosen.filter((d) => quarter(d.rect) === quarter(rect)).length >= MAX_PER_QUARTER) return false;
+    const b = bFor([...taken, o]);
+    if (covered(o.a, a) > MAX_COVER) return false;
+    if (o.b && covered(b.find((x) => x.slot === o.slot)!, b) > MAX_COVER) return false;
     taken.push(o);
     chosen.push({ type: o.type, slot: o.slot, rect, a: { ...o.a }, b: o.b ? { ...o.b } : null });
+    return true;
+  };
+  // three or more: one in the upper half and one in the lower half first, then the rest
+  if (level.count >= 3) {
+    for (const half of [0, 1]) for (const o of ordered) if (halfOf(tapRect(o.a, o.b)) === half && admit(o)) break;
   }
+  for (const o of ordered) if (taken.length < level.count) admit(o);
   if (chosen.length < level.count) return null;
   return { a, b: bFor(taken), diffs: chosen };
 }
@@ -370,6 +397,25 @@ export function audit(p: Picture, squishies: SquishyPick[] = []): string[] {
       if (ha === null || hb === null || hueDiff(ha, hb) < MIN_HUE) bad.push(`${d.slot}: the colour is not 60 degrees away`);
     }
   }
+  // the size of what changes: the big things from fineness 1, the small ones only from 3; a small thing is not drawn under 48 px
+  for (const d of p.diffs) {
+    const slot = scene.slots.find((x) => x.id === d.slot);
+    if (!slot) continue;
+    if (slot.size === 'small' && p.level.fineness < 3) bad.push(`${d.slot}: a small thing changed at fineness ${p.level.fineness}`);
+    if (slot.size === 'small' && d.type === 'swap' && d.a && d.b) {
+      if (ASSETS[d.a.kind].tone && !tonesClear(ASSETS[d.a.kind].tone, ASSETS[d.b.kind].tone)) bad.push(`${d.slot}: foods of a near colour swapped`);
+      if (d.a.tint && d.b.tint && hueDiff(tintHue(d.a.tint), tintHue(d.b.tint)) < MIN_HUE) bad.push(`${d.slot}: toys of a near colour swapped`);
+    }
+  }
+  for (const it of [...p.a, ...p.b]) {
+    const slot = scene.slots.find((x) => x.id === it.slot);
+    if (slot?.minSide && Math.max(it.w, it.h) < MIN_SMALL - 1e-6) bad.push(`${it.slot}: smaller than 48 px`);
+  }
+  // spread: with three or more, one in the upper half and one in the lower half
+  if (p.diffs.length >= 3) {
+    if (!p.diffs.some((d) => halfOf(d.rect) === 0)) bad.push('no difference in the upper half');
+    if (!p.diffs.some((d) => halfOf(d.rect) === 1)) bad.push('no difference in the lower half');
+  }
   // apart and spread
   for (let i = 0; i < p.diffs.length; i++) {
     for (let j = i + 1; j < p.diffs.length; j++) {
@@ -379,6 +425,16 @@ export function audit(p: Picture, squishies: SquishyPick[] = []): string[] {
   }
   for (let q = 0; q < 4; q++) if (p.diffs.filter((d) => quarter(d.rect) === q).length > MAX_PER_QUARTER) bad.push(`more than two in quarter ${q}`);
   return bad;
+}
+
+/** the circle that goes round a difference that was found: as big as the things that differ, at most 40% of the width of the picture, and always inside the picture (its middle is moved in if it must be) */
+export function ringOf(d: Diff): { cx: number; cy: number; r: number } {
+  const rs = [d.a, d.b].filter((x): x is Item => !!x).map(rectOf);
+  const x0 = Math.min(...rs.map((r) => r.x)), y0 = Math.min(...rs.map((r) => r.y));
+  const x1 = Math.max(...rs.map((r) => r.x + r.w)), y1 = Math.max(...rs.map((r) => r.y + r.h));
+  const r = Math.min(RING_MAX / 2 - RING_PAD, Math.max(46, Math.hypot(x1 - x0, y1 - y0) / 2 + 14));
+  const m = r + RING_PAD;
+  return { cx: Math.min(IMG_W - m, Math.max(m, (x0 + x1) / 2)), cy: Math.min(IMG_H - m, Math.max(m, (y0 + y1) / 2)), r };
 }
 
 /** the difference that a tap at (x, y) of the scene finds, among the ones that are not found yet (the nearest middle when areas overlap); null: nothing */
@@ -398,4 +454,4 @@ export function hitDiff(p: Picture, x: number, y: number, found: ReadonlySet<num
   });
   return best;
 }
-export { center as rectCenter, quarter as rectQuarter };
+export { center as rectCenter, quarter as rectQuarter, halfOf as rectHalf };

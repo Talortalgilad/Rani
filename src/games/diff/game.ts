@@ -5,7 +5,7 @@ import { fillColors, loadStore, newSquishy, type SquishyData } from '../squishy/
 import { originalColors, shapeInfo } from '../squishy/shapes';
 import type { GameContext } from '../types';
 import { loadArt, prepareSquishies, type DiffArt } from './art';
-import { generate, hitDiff, IMG_H, IMG_W, MAX_COUNT, MIN_COUNT, rectCenter, rectQuarter, type Diff, type Item, type Level, type Picture, type SquishyPick } from './gen';
+import { generate, hitDiff, IMG_H, IMG_W, MAX_COUNT, MIN_COUNT, rectCenter, rectQuarter, ringOf, RING_MAX, type Diff, type Item, type Level, type Picture, type SquishyPick } from './gen';
 import { drawScene, type Entry } from './render';
 
 const SCENE = 'picnic';
@@ -65,8 +65,9 @@ class DiffGame {
   private last = 0;
   private time = 0;
   private idleT = 0;
+  /** the difference that the hint shows, and how far the hint that she asked for went: 1 a quarter of the picture, 2 a circle round it (the automatic hint is the same two steps, by the time) */
   private hintTarget = -1;
-  private hintUntil = 0;
+  private manual = 0;
   private frames: HTMLElement[] = [];
   private canvases: HTMLCanvasElement[] = [];
   private gs: CanvasRenderingContext2D[] = [];
@@ -259,7 +260,7 @@ class DiffGame {
     this.hints = 0;
     this.idleT = 0;
     this.hintTarget = -1;
-    this.hintUntil = 0;
+    this.manual = 0;
     this.rings = [];
     this.marks = [];
     this.emptyTaps = [];
@@ -367,11 +368,9 @@ class DiffGame {
     old.getContext('2d')!.drawImage(this.bases[1], 0, 0);
     this.fadeB = { canvas: old, t: 0 };
     this.renderBases();
-    // the circle: round the things that differ, in both pictures, and it stays
-    const rs = [d.a, d.b].filter((x): x is Item => !!x);
-    const x0 = Math.min(...rs.map((r) => r.x)), y0 = Math.min(...rs.map((r) => r.y));
-    const x1 = Math.max(...rs.map((r) => r.x + r.w)), y1 = Math.max(...rs.map((r) => r.y + r.h));
-    this.rings.push({ diff: i, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, r: Math.max(46, Math.hypot(x1 - x0, y1 - y0) / 2 + 14), t: 0 });
+    // the circle: round the things that differ, as big as they are (never more than 40% of the width of the picture, never outside it), in both pictures, and it stays
+    const rg = ringOf(d);
+    this.rings.push({ diff: i, cx: rg.cx, cy: rg.cy, r: rg.r, t: 0 });
     this.dots.children[i]?.classList.add('on');
     this.c.sound.play('found');
     buzz(10);
@@ -381,28 +380,35 @@ class DiffGame {
     this.idleT = 0;
     if (this.hintTarget === i) {
       this.hintTarget = -1;
-      this.hintUntil = 0;
+      this.manual = 0;
     }
     this.needsDraw = true;
     if (this.found.size === this.pic.diffs.length) window.setTimeout(() => !this.dead && this.finish(), 1100);
   }
 
-  /** the hint: the area of one of the differences that are left (always there, free) */
-  hint(): void {
-    if (this.state !== 'play' || this.paused || !this.pic) return;
-    const left = this.pic.diffs.map((_, i) => i).filter((i) => !this.found.has(i));
-    if (!left.length) return;
-    if (this.hintTarget < 0 || this.found.has(this.hintTarget)) this.hintTarget = left[Math.floor(Math.random() * left.length)];
-    this.hints++;
-    this.hintUntil = this.time + 4;
-    this.c.sound.play('pop', 640);
-    this.needsDraw = true;
+  /** which step of the hint shows now: what she asked for, or what the time brought (30 s and 60 s with no find): 0 nothing, 1 a quarter of the picture, 2 a circle */
+  private stage(): number {
+    return Math.max(this.manual, this.idleT >= AUTO2 ? 2 : this.idleT >= AUTO1 ? 1 : 0);
   }
-  private targetDiff(): number {
+  /** the difference that the hint is about (one of the ones that are left; the same until it is found) */
+  private ensureTarget(): number {
     const left = this.pic.diffs.map((_, i) => i).filter((i) => !this.found.has(i));
     if (!left.length) return -1;
     if (this.hintTarget < 0 || this.found.has(this.hintTarget)) this.hintTarget = left[Math.floor(Math.random() * left.length)];
     return this.hintTarget;
+  }
+  /** the hint button (free, always there): the first press lights the quarter of the picture where a difference is; a press on the same one narrows it to a circle round it */
+  hint(): void {
+    if (this.state !== 'play' || this.paused || !this.pic) return;
+    if (this.found.size >= this.pic.diffs.length) return;
+    if (this.stage() >= 1 && this.hintTarget >= 0 && !this.found.has(this.hintTarget)) this.manual = 2;
+    else {
+      this.ensureTarget();
+      this.manual = 1;
+    }
+    this.hints++;
+    this.c.sound.play('pop', 640);
+    this.needsDraw = true;
   }
 
   private finish(): void {
@@ -444,12 +450,11 @@ class DiffGame {
     this.time += dt;
     if (this.state === 'play' && !this.paused && this.pic) {
       // the automatic hint: nothing shows a clock, and nothing is taken for it
-      const before = this.idleT;
       this.idleT += dt;
-      if ((before < AUTO1 && this.idleT >= AUTO1) || (before < AUTO2 && this.idleT >= AUTO2)) this.targetDiff();
+      if (this.stage() >= 1) this.ensureTarget();
     }
     if (!this.pic || !this.art) return;
-    const animating = this.rings.some((r) => r.t < 1) || this.marks.length > 0 || !!this.fadeB || this.breatheT > 0 || this.hintUntil > this.time || (this.state === 'play' && this.idleT >= AUTO1 && this.found.size < this.pic.diffs.length) || this.rings.length > 0;
+    const animating = this.rings.some((r) => r.t < 1) || this.marks.length > 0 || !!this.fadeB || this.breatheT > 0 || (this.state === 'play' && this.stage() >= 1 && this.found.size < this.pic.diffs.length);
     if (!animating && !this.needsDraw) return;
     this.needsDraw = false;
     this.step(dt);
@@ -486,18 +491,20 @@ class DiffGame {
     }
     g.save();
     g.scale(k, k);
-    // the glimmer of the automatic hint: a quarter, then the area
-    if (this.state === 'play' && this.pic && this.found.size < this.pic.diffs.length) {
-      const t = this.targetDiff();
+    // the hint: a quarter of the picture glimmers, then a circle round the difference
+    if (this.state === 'play' && this.pic && this.found.size < this.pic.diffs.length && this.stage() >= 1) {
+      const t = this.ensureTarget();
       if (t >= 0) {
         const d = this.pic.diffs[t];
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 3.2);
-        if (this.idleT >= AUTO1 && this.idleT < AUTO2) {
+        if (this.stage() === 1) {
           const q = rectQuarter(d.rect);
-          g.fillStyle = `rgba(255,255,255,${0.1 + 0.16 * pulse})`;
+          g.fillStyle = `rgba(255,255,255,${0.14 + 0.2 * pulse})`;
           g.fillRect((q % 2) * (IMG_W / 2), Math.floor(q / 2) * (IMG_H / 2), IMG_W / 2, IMG_H / 2);
-        }
-        if (this.hintUntil > this.time || this.idleT >= AUTO2) this.glow(g, d, pulse);
+          g.strokeStyle = `rgba(255,224,102,${0.55 + 0.35 * pulse})`;
+          g.lineWidth = 6;
+          g.strokeRect((q % 2) * (IMG_W / 2) + 3, Math.floor(q / 2) * (IMG_H / 2) + 3, IMG_W / 2 - 6, IMG_H / 2 - 6);
+        } else this.glow(g, d, pulse);
       }
     }
     // the circles of what was found (they stay)
@@ -532,7 +539,7 @@ class DiffGame {
   /** the area that the hint shows: a soft disc, bigger than the thing, that breathes */
   private glow(g: CanvasRenderingContext2D, d: Diff, pulse: number): void {
     const [cx, cy] = rectCenter(d.rect);
-    const r = Math.max(d.rect.w, d.rect.h) * 0.8 + 26;
+    const r = Math.min(RING_MAX / 2 - 9, Math.max(d.rect.w, d.rect.h) * 0.8 + 26);
     const gr = g.createRadialGradient(cx, cy, r * 0.15, cx, cy, r);
     gr.addColorStop(0, `rgba(255,224,102,${0.5 + 0.2 * pulse})`);
     gr.addColorStop(1, 'rgba(255,224,102,0)');
@@ -570,6 +577,7 @@ class DiffGame {
       get found() { return [...self.found]; },
       get hints() { return self.hints; },
       get target() { return self.hintTarget; },
+      get stage() { return self.stage(); },
       get state() { return self.state; },
       get idleT() { return self.idleT; },
       set idleT(v: number) { self.idleT = v; },

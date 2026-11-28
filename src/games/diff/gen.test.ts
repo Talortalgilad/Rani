@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSETS, MAX_PER_QUARTER, MIN_APART, MIN_HUE, PX, audit, covered, drawOrder, generate, hitDiff, hueDiff, rejected, rgbToHsl, sceneById, turnColors, type Level, type Picture, type RGB, type SquishyPick } from './gen';
+import { ASSETS, MAX_PER_QUARTER, MIN_SMALL, RING_MAX, RING_PAD, rectHalf, ringOf, tonesClear, MIN_APART, MIN_HUE, PX, audit, covered, drawOrder, generate, hitDiff, hueDiff, rejected, rgbToHsl, sceneById, turnColors, type Level, type Picture, type RGB, type SquishyPick } from './gen';
 
 const mk = (id: string, shape: string, colors: RGB[], main = 0): SquishyPick => ({ id, shape, colors, main: colors[main] });
 /** the ready squishies (the colours are the ones of the molds) */
@@ -13,6 +13,7 @@ const READY: SquishyPick[] = [
 /** a shelf with white squishies only (no colour that could change) */
 const WHITE: SquishyPick[] = [mk('w1', 'cat', [[255, 255, 255], [250, 250, 250]]), mk('w2', 'dog', [[240, 240, 240], [255, 255, 255]])];
 
+const hexRgb = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 const levelOf = (i: number): Level => ({ count: 3 + (i % 3), fineness: 1 + (i % 4) });
 
 describe('the pictures of "What changed?"', () => {
@@ -138,7 +139,7 @@ describe('the pictures of "What changed?"', () => {
   });
   it('how many differences the scene holds: 3 to 5 always, and 6 and 7 as far as the places allow', () => {
     const got = { 6: 0, 7: 0 };
-    for (let seed = 1; seed <= 60; seed++) for (const count of [6, 7] as const) if (generate(seed, 'picnic', { count, fineness: 2 }, READY).diffs.length === count) got[count]++;
+    for (let seed = 1; seed <= 60; seed++) for (const count of [6, 7] as const) if (generate(seed, 'picnic', { count, fineness: 3 }, READY).diffs.length === count) got[count]++;
     // eslint-disable-next-line no-console
     console.log(`pictures with all 6 differences: ${got[6]} of 60; with all 7: ${got[7]} of 60`);
     expect(got[6]).toBeGreaterThan(0);
@@ -209,5 +210,131 @@ describe('the pictures of "What changed?"', () => {
         found.add(k);
       }
     }
+  });
+  it('fineness 1 and 2 change only the big things (trees, the stall, the sky, the ones who sit, the corner); the food and the toy only from 3; and the food is at least 48 px on a screen 360 wide', () => {
+    const small = new Set(sceneById('picnic').slots.filter((s) => s.size === 'small').map((s) => s.id));
+    expect(small).toEqual(new Set(['food-1', 'food-2', 'food-3', 'toy']));
+    let smallChanged = 0;
+    for (let seed = 1; seed <= 500; seed++) {
+      const lv = { count: 3 + (seed % 3), fineness: 1 + (seed % 4) };
+      const p = generate(seed, 'picnic', lv, READY);
+      for (const d of p.diffs) {
+        if (lv.fineness < 3) expect(small.has(d.slot)).toBe(false);
+        else if (small.has(d.slot)) smallChanged++;
+      }
+      for (const it of [...p.a, ...p.b]) if (small.has(it.slot)) expect(Math.max(it.w, it.h)).toBeGreaterThanOrEqual(MIN_SMALL - 1e-6);
+    }
+    // 48 px at 360 wide (a picture 328 px wide) is 146 units: the food is drawn at 150
+    expect(MIN_SMALL).toBeCloseTo(146.3, 0);
+    expect(smallChanged).toBeGreaterThan(100);
+  });
+  it('the food on the blanket is not crowded: the places of the small things do not touch each other, and the ones who sit do not hide them', () => {
+    const slots = sceneById('picnic').slots.filter((s) => s.size === 'small');
+    for (let i = 0; i < slots.length; i++) for (let j = i + 1; j < slots.length; j++) {
+      const a = slots[i], b = slots[j];
+      expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual((a.w + b.w) / 2 - 1e-6);
+    }
+    for (let seed = 1; seed <= 100; seed++) {
+      const p = generate(seed, 'picnic', { count: 3, fineness: 3 }, READY);
+      for (const it of p.a.filter((x) => x.slot.startsWith('food') || x.slot === 'toy')) expect(covered(it, p.a)).toBeLessThanOrEqual(0.05);
+    }
+  });
+  it('with three differences or more, one is in the upper half and one in the lower half', () => {
+    for (let seed = 1; seed <= 500; seed++) {
+      const lv = { count: 3 + (seed % 5), fineness: 1 + (seed % 4) };
+      const p = generate(seed, 'picnic', lv, READY);
+      expect(p.diffs.some((d) => rectHalf(d.rect) === 0)).toBe(true);
+      expect(p.diffs.some((d) => rectHalf(d.rect) === 1)).toBe(true);
+    }
+  });
+  it('a small food is swapped only for a food of a clearly different colour, a small toy for a toy of another colour', () => {
+    expect(tonesClear('yellow', 'brown')).toBe(true);
+    expect(tonesClear('yellow', 'yellow')).toBe(false);
+    expect(tonesClear('red', 'orange')).toBe(false);
+    expect(tonesClear('orange', 'yellow')).toBe(false);
+    let swaps = 0;
+    for (let seed = 1; seed <= 500; seed++) {
+      const p = generate(seed, 'picnic', { count: 5, fineness: 3 }, READY);
+      for (const d of p.diffs.filter((x) => x.type === 'swap' && x.slot.startsWith('food'))) {
+        swaps++;
+        expect(tonesClear(ASSETS[d.a!.kind].tone, ASSETS[d.b!.kind].tone)).toBe(true);
+      }
+      for (const d of p.diffs.filter((x) => x.type === 'swap' && x.slot === 'toy')) expect(hueDiff(rgbToHsl(hexRgb(d.a!.tint!)).h, rgbToHsl(hexRgb(d.b!.tint!)).h)).toBeGreaterThanOrEqual(MIN_HUE);
+    }
+    expect(swaps).toBeGreaterThan(50);
+  });
+  it('the circle of a find: as big as the thing, at most 40% of the width of the picture (with its edge), and always inside the picture', () => {
+    let big = 0;
+    for (let seed = 1; seed <= 500; seed++) {
+      const p = generate(seed, 'picnic', { count: 5, fineness: 1 + (seed % 4) }, READY);
+      for (const d of p.diffs) {
+        const r = ringOf(d);
+        const m = r.r + RING_PAD;
+        expect(2 * m).toBeLessThanOrEqual(RING_MAX + 1e-6);
+        expect(r.cx - m).toBeGreaterThanOrEqual(-1e-6);
+        expect(r.cx + m).toBeLessThanOrEqual(1000 + 1e-6);
+        expect(r.cy - m).toBeGreaterThanOrEqual(-1e-6);
+        expect(r.cy + m).toBeLessThanOrEqual(750 + 1e-6);
+        // it goes round the thing (a small thing has a small circle, a tree a big one)
+        const it = d.a!;
+        if (Math.max(it.w, it.h) > 180) big++;
+        else expect(r.r).toBeLessThan(150);
+      }
+    }
+    expect(big).toBeGreaterThan(100);
+  });
+  it('the check finds a picture with all the differences in the upper half, and a small thing that changed at fineness 1', () => {
+    const p = generate(21, 'picnic', { count: 3, fineness: 3 }, READY);
+    const top = structuredClone(p);
+    for (const d of top.diffs) d.rect = { ...d.rect, y: 10 };
+    expect(audit(top, READY).join(' ')).toMatch(/lower half/);
+    const fine = structuredClone(p);
+    fine.level = { count: 3, fineness: 1 };
+    if (fine.diffs.some((d) => ['food-1', 'food-2', 'food-3', 'toy'].includes(d.slot))) expect(audit(fine, READY).join(' ')).toMatch(/small thing changed/);
+  });
+  it('the scene fits its own background: the picture is there, the blanket is in it, and what sits on it stands inside the blanket (the far ones a little smaller), the trees and the stall on the grass between the blanket and the horizon, the sky above the horizon and away from the big wheel and the balloon, the corner on the grass beside the blanket', () => {
+    const sc = sceneById('picnic');
+    expect(sc.bg.dedicated).toBe('diff/bg-picnic.webp');
+    expect(Object.keys(import.meta.glob('../../../public/diff/bg-picnic.webp'))).toHaveLength(1);
+    const area = sc.blanketArea!;
+    const left = (y: number): number => area.top[1] + ((area.bottom[1] - area.top[1]) * (y - area.top[0])) / (area.bottom[0] - area.top[0]);
+    const right = (y: number): number => area.top[2] + ((area.bottom[2] - area.top[2]) * (y - area.top[0])) / (area.bottom[0] - area.top[0]);
+    const HORIZON = 370;
+    // measured on the picture: the big wheel and the balloon of the background (units of the scene)
+    const WHEEL = { x: 362, y: 232, w: 113, h: 132 }, BALLOON = { x: 575, y: 216, w: 54, h: 79 };
+    const hit = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    for (let seed = 1; seed <= 150; seed++) {
+      const p = generate(seed, 'picnic', { count: 3, fineness: 3 }, READY);
+      for (const it of p.a) {
+        const slot = sc.slots.find((x) => x.id === it.slot)!;
+        const bottom = it.y + it.h;
+        if (/^sit|^food|^toy/.test(slot.id)) {
+          expect(bottom).toBeGreaterThanOrEqual(area.top[0]);
+          expect(bottom).toBeLessThanOrEqual(area.bottom[0]);
+          expect(it.x).toBeGreaterThanOrEqual(left(bottom) - 1e-6);
+          expect(it.x + it.w).toBeLessThanOrEqual(right(bottom) + 1e-6);
+        } else if (/^tree|^stall/.test(slot.id)) {
+          expect(bottom).toBeGreaterThan(HORIZON + 40);
+          expect(bottom).toBeLessThan(area.top[0]);
+        } else if (slot.id === 'sky') {
+          expect(bottom).toBeLessThan(HORIZON);
+          expect(hit(it, WHEEL)).toBe(false);
+          expect(hit(it, BALLOON)).toBe(false);
+        } else if (slot.id === 'corner') {
+          expect(it.x).toBeGreaterThan(right(bottom));
+        }
+      }
+    }
+    // the far ones are a little smaller (by the perspective of the blanket): the higher on the picture, the smaller the box
+    const sits = sc.slots.filter((x) => x.id.startsWith('sit')).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < sits.length; i++) expect(sits[i].h).toBeGreaterThanOrEqual(sits[i - 1].h);
+    expect(sits[0].h).toBeLessThan(sits[sits.length - 1].h);
+  });
+  it('the hot-air balloon of the background is not in the pool of the sky (two balloons would confuse what changed), and the sky still has things to swap and to paint', () => {
+    const sky = sceneById('picnic').pools.sky;
+    expect(sky).not.toContain('park:hotairballoon');
+    expect(sky.length).toBeGreaterThanOrEqual(3);
+    expect(sky.some((k) => ASSETS[k].white)).toBe(true);
+    for (let seed = 1; seed <= 300; seed++) expect(generate(seed, 'picnic', { count: 3, fineness: 2 }, READY).a.some((i) => i.kind === 'park:hotairballoon')).toBe(false);
   });
 });

@@ -20,6 +20,8 @@ const MAX = 320;
 export interface DiffArt {
   scene: Scene;
   bg: HTMLImageElement | null;
+  /** the background is the picture that was made for the scene (the blanket is in it): the blanket of the code is not drawn */
+  dedicated: boolean;
   /** the cut pictures of what is not painted (by id), and the cache of the painted ones */
   raw: Map<string, HTMLCanvasElement>;
   painted: Map<string, HTMLCanvasElement>;
@@ -48,7 +50,9 @@ export async function loadArt(sceneId: string): Promise<DiffArt> {
   const scene = sceneById(sceneId);
   const ids = [...new Set(Object.values(scene.pools).flat())];
   const raw = new Map<string, HTMLCanvasElement>();
-  const [bg, ...ims] = await Promise.all([loadImg(`${base()}${scene.bg.src}`), ...ids.map((id) => loadImg(`${base()}${ASSETS[id].src}`))]);
+  // the picture made for the scene, if its file is there; if not, a part of the background of the chase (and the blanket of the code)
+  const ded = scene.bg.dedicated ? await loadImg(`${base()}${scene.bg.dedicated}`) : null;
+  const [bg, ...ims] = await Promise.all([ded ? Promise.resolve(ded) : loadImg(`${base()}${scene.bg.src}`), ...ids.map((id) => loadImg(`${base()}${ASSETS[id].src}`))]);
   // one at a time with a breath in between, so that the mark of the loading keeps turning
   for (let i = 0; i < ids.length; i++) {
     const im = ims[i];
@@ -56,7 +60,7 @@ export async function loadArt(sceneId: string): Promise<DiffArt> {
     if (i % 6 === 5) await new Promise((ok) => setTimeout(ok, 0));
   }
   const extra: Record<string, HTMLImageElement | null> = { shovi: await loadImg(`${base()}runner/items/surprised.webp`), laugh: await loadImg(`${base()}runner/items/laugh.webp`) };
-  return { scene, bg, raw, painted: new Map(), shapes: new Map(), extra };
+  return { scene, bg, dedicated: !!ded, raw, painted: new Map(), shapes: new Map(), extra };
 }
 
 /** a white thing painted with a colour: the colour is multiplied over it, so that the light and the shade stay, and the alpha is the one of the thing */

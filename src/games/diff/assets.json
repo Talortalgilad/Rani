@@ -167,6 +167,7 @@
  "food:apple": {
   "src": "english/words/apple.webp",
   "family": "apple",
+  "tone": "red",
   "bbox": [
    0.09375,
    0.05859,
@@ -178,6 +179,7 @@
  "food:banana": {
   "src": "english/words/banana.webp",
   "family": "banana",
+  "tone": "yellow",
   "bbox": [
    0.07031,
    0.05859,
@@ -189,6 +191,7 @@
  "food:cake": {
   "src": "english/words/cake.webp",
   "family": "cake",
+  "tone": "pink",
   "bbox": [
    0.05859,
    0.08789,
@@ -200,6 +203,7 @@
  "food:cupcake": {
   "src": "english/words/cupcake.webp",
   "family": "cake",
+  "tone": "pink",
   "bbox": [
    0.15234,
    0.06055,
@@ -211,6 +215,7 @@
  "food:cheese": {
   "src": "english/words/cheese.webp",
   "family": "cheese",
+  "tone": "yellow",
   "bbox": [
    0.05859,
    0.0918,
@@ -222,6 +227,7 @@
  "food:chocolate": {
   "src": "english/words/chocolate.webp",
   "family": "chocolate",
+  "tone": "brown",
   "bbox": [
    0.09375,
    0.05859,
@@ -233,6 +239,7 @@
  "food:cookie": {
   "src": "english/words/cookie.webp",
   "family": "roundsweet",
+  "tone": "brown",
   "bbox": [
    0.06641,
    0.05859,
@@ -244,6 +251,7 @@
  "food:donut": {
   "src": "english/words/donut.webp",
   "family": "roundsweet",
+  "tone": "pink",
   "bbox": [
    0.06055,
    0.05859,
@@ -255,6 +263,7 @@
  "food:egg": {
   "src": "english/words/egg.webp",
   "family": "egg",
+  "tone": "yellow",
   "bbox": [
    0.0625,
    0.21875,
@@ -266,6 +275,7 @@
  "food:icecream": {
   "src": "english/words/icecream.webp",
   "family": "icecream",
+  "tone": "pink",
   "bbox": [
    0.25,
    0.06055,
@@ -277,6 +287,7 @@
  "food:lollipop": {
   "src": "english/words/lollipop.webp",
   "family": "lollipop",
+  "tone": "rainbow",
   "bbox": [
    0.21289,
    0.05859,
@@ -288,6 +299,7 @@
  "food:pizza": {
   "src": "english/words/pizza.webp",
   "family": "pizza",
+  "tone": "orange",
   "bbox": [
    0.05859,
    0.20703,
@@ -299,6 +311,7 @@
  "food:pasta": {
   "src": "english/words/pasta.webp",
   "family": "pasta",
+  "tone": "orange",
   "bbox": [
    0.05859,
    0.17383,
@@ -310,6 +323,7 @@
  "food:milk": {
   "src": "english/words/milk.webp",
   "family": "milk",
+  "tone": "white",
   "bbox": [
    0.17188,
    0.05859,
@@ -321,6 +335,7 @@
  "food:candy": {
   "src": "english/words/candy.webp",
   "family": "candy",
+  "tone": "rainbow",
   "bbox": [
    0.06445,
    0.05859,
