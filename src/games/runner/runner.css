@@ -30,3 +30,10 @@
 .rn-count.on { animation: rn-count .75s ease-out; }
 @keyframes rn-count { 0% { opacity: 0; scale: 1.6; } 25%, 80% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: .9; } }
 @media (prefers-reduced-motion: reduce) { .rn-stars.bump, .rn-count.on { animation: none; } .rn-count.on { opacity: 1; } }
+
+.rn-btn[disabled] { opacity: .45; box-shadow: none; }
+.rn-load { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: #7a3a5a; }
+.rn-load[hidden] { display: none; }
+.rn-spin { width: 18px; height: 18px; border: 3px solid #e3c9d6; border-top-color: #ff7aa8; border-radius: 50%; animation: rn-spin .8s linear infinite; }
+@keyframes rn-spin { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .rn-spin { animation: none; } }

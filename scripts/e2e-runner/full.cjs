@@ -6,7 +6,7 @@ const out = process.argv[2], mode = process.argv[3] || 'decent', video = process
   const p = await ctx.newPage(); const vStart = Date.now(); const errs = []; const marks = [];
   p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   await p.goto('http://localhost:'+(process.env.PORT||5330)+'/?runner');
-  await p.waitForFunction(() => window.__runner && document.querySelector('[data-go]'), null, { timeout: 15000 });
+  await p.waitForFunction(() => window.__runner && document.querySelector('[data-go]:not([disabled])'), null, { timeout: 15000 });
   await p.waitForTimeout(1500);
   const t0 = Date.now();
   await p.click('[data-go]');

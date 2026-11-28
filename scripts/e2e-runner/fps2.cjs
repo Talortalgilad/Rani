@@ -5,7 +5,7 @@ const [throttle, dpr] = [Number(process.argv[2] || 4), Number(process.argv[3] ||
   const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: dpr, hasTouch: true, isMobile: true });
   const p = await ctx.newPage(); const cdp = await ctx.newCDPSession(p);
   await p.goto('http://localhost:'+(process.env.PORT||5330)+'/?runner');
-  await p.waitForFunction(() => window.__runner && document.querySelector('[data-go]'));
+  await p.waitForFunction(() => window.__runner && document.querySelector('[data-go]:not([disabled])'));
   if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
   await p.waitForTimeout(Number(process.env.WAIT||0)); await p.click('[data-go]');
   await p.evaluate(require('fs').readFileSync(__dirname + '/botpage.js', 'utf8')); await p.evaluate(() => window.__bot('good'));

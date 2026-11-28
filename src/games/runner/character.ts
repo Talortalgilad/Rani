@@ -31,7 +31,11 @@ export async function canRun(d: SquishyData): Promise<boolean> {
 }
 
 /** two pictures cropped to the shape: [from behind, from the front] */
-export async function drawRunner(d: SquishyData = readyRunner(), accessories: string[] = []): Promise<{ back: HTMLCanvasElement; front: HTMLCanvasElement; shape: string }> {
+/**
+ * `scale` is the pixel ratio of the screen (up to 2): the pictures are made 512 px on the long side times it, so that they are as sharp as the gates and the rest (the squishy picture
+ * itself is 512 px, and is never made smaller before it is drawn on the screen).
+ */
+export async function drawRunner(d: SquishyData = readyRunner(), accessories: string[] = [], scale = 1): Promise<{ back: HTMLCanvasElement; front: HTMLCanvasElement; shape: string }> {
   if (!(await canRun(d))) d = fallbackRunner();
   const anchors = anchorOf(`shape:${d.shape}${isAnimal(d.shape) && (await loadBackShape(d.shape)) ? '-back' : ''}`);
   const frontAnchors = anchorOf(`shape:${d.shape}`);
@@ -82,11 +86,13 @@ export async function drawRunner(d: SquishyData = readyRunner(), accessories: st
       }
     }
     const c = document.createElement('canvas');
-    // 256 px high at the most: it is drawn about 150 px high on a phone
-    const k = Math.min(1, 256 / (y1 - y0));
-    c.width = Math.max(1, Math.round((x1 - x0) * k));
-    c.height = Math.max(1, Math.round((y1 - y0) * k));
-    c.getContext('2d')!.drawImage(work, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, c.width, c.height);
+    // at least 512 px on the long side, times the pixel ratio of the screen (up to 2)
+    const k = (512 * Math.min(2, Math.max(1, scale))) / Math.max(x1 - x0 + 1, y1 - y0 + 1);
+    c.width = Math.max(1, Math.round((x1 - x0 + 1) * k));
+    c.height = Math.max(1, Math.round((y1 - y0 + 1) * k));
+    const cg = c.getContext('2d')!;
+    cg.imageSmoothingQuality = 'high';
+    cg.drawImage(work, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, c.width, c.height);
     return c;
   };
   return { back: crop(behind, false), front: crop(front, true), shape: d.shape };

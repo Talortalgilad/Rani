@@ -440,12 +440,18 @@ BACK_PARTS = {'cat': [1, 2, 3], 'dog': [1, 2, 4], 'rabbit': [1, 4], 'fish': [1, 
 # Every pixel of the inside takes the part of the nearest seed colour, so each part is one clean area.
 BACK_SEEDS = {
     # the fish: the orange sphere (1), the yellow middle (2), the teal fins (3), the red tail (4)
-    'fish': {1: [(100, 200), (190, 180), (205, 205), (120, 120), (75, 270), (60, 330), (230, 435), (170, 300), (90, 150)], 2: [(300, 250), (280, 330), (335, 200), (310, 380), (250, 300), (70, 390)],
+    'fish': {1: [(100, 200), (190, 180), (205, 205), (120, 120), (75, 270), (60, 330), (230, 435), (170, 300), (90, 150), (125, 135), (115, 140), (135, 130), (110, 125), (75, 350), (80, 365), (70, 340), (85, 320)], 2: [(300, 250), (280, 330), (335, 200), (310, 380), (250, 300), (70, 390)],
              3: [(250, 70), (300, 110), (110, 290), (118, 255), (160, 420), (150, 445), (420, 180), (385, 432)], 4: [(400, 260), (420, 350), (440, 400), (385, 235), (445, 225)]},
     # the dog: the brown body and head (1), the two ears whole (2), the red tail (4)
-    'dog': {1: [(250, 200), (250, 330), (150, 350), (330, 330), (250, 100), (260, 430), (200, 150), (300, 150)], 2: [(130, 150), (120, 200), (150, 100), (160, 230), (140, 125), (370, 120), (400, 170), (410, 195), (330, 70)],
+    'dog': {1: [(250, 200), (250, 330), (150, 350), (330, 330), (250, 100), (260, 430), (200, 150), (300, 150)], 2: [(130, 150), (120, 200), (150, 100), (160, 230), (140, 125), (370, 120), (400, 170), (410, 195), (330, 70), (150, 60), (165, 80), (110, 215), (385, 55), (375, 45), (415, 185), (400, 200)],
             4: [(345, 380), (330, 430), (332, 445)]},
 }
+
+
+# a part that may only be inside these boxes (x0, y0, x1, y1 of the 512 picture): the cream of the ears of the dog is the ears, never the light brown of an arm or of the highlight of the head
+BACK_ZONES = {'dog': {2: [(70, 30, 205, 265), (332, 20, 445, 230)]},
+              # the teal of the fish is its fins (top, side, bottom, the two small ones at the tail), nothing on the round body
+              'fish': {3: [(170, 15, 360, 190), (65, 205, 175, 375), (95, 375, 235, 475), (330, 150, 480, 205), (320, 395, 440, 470)]}}
 
 
 def back():
@@ -489,7 +495,13 @@ def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps
                     sc.append(np.median(f[max(0, y - 2):y + 3, max(0, x - 2):x + 3].reshape(-1, 3), axis=0))
                     sl.append(part)
             sc, sl = np.array(sc), np.array(sl)
-            full = sl[np.argmin(((f.reshape(-1, 1, 3) - sc[None]) ** 2).sum(-1), axis=1)].reshape(a.shape)
+            dist = ((f.reshape(-1, 1, 3) - sc[None]) ** 2).sum(-1)
+            for part, boxes in BACK_ZONES.get(name, {}).items():
+                zone = np.zeros(a.shape, bool)
+                for (x0, y0, x1, y1) in boxes:
+                    zone[y0:y1, x0:x1] = True
+                dist[np.ix_((~zone).reshape(-1), np.where(sl == part)[0])] = 1e9
+            full = sl[np.argmin(dist, axis=1)].reshape(a.shape)
         else:
             ref = rgb2lab(np.array([m['colors'][i - 1] for i in allowed], dtype=float)[None] / 255)[0] * np.array([lw, 1, 1])
             full = np.array(allowed)[np.argmin(((f.reshape(-1, 1, 3) - ref[None]) ** 2).sum(-1), axis=1)].reshape(a.shape)

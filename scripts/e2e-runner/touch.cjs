@@ -6,7 +6,7 @@ const throttle = Number(process.argv[2] || 1);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   const cdp = await ctx.newCDPSession(p);
   await p.goto('http://localhost:'+(process.env.PORT||5330)+'/?runner');
-  await p.waitForFunction(() => window.__runner && document.querySelector('[data-go]'));
+  await p.waitForFunction(() => window.__runner && document.querySelector('[data-go]:not([disabled])'));
   await p.waitForTimeout(600);
   if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
   // the start button with a real tap

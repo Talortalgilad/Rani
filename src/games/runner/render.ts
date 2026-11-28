@@ -251,6 +251,23 @@ export class Painter {
     return F / (F + Math.max(-F * 0.8, d));
   }
 
+  /**
+   * Every picture is drawn once (tiny, to a canvas that is not shown) before the run: the first time that a picture is drawn the browser uploads it to the graphics card, and that
+   * is a hitch in the first seconds. A few pictures a frame, while the start screen is showing.
+   */
+  async warm(): Promise<void> {
+    const c = document.createElement('canvas');
+    c.width = c.height = 32;
+    const g = c.getContext('2d')!;
+    const all: HTMLCanvasElement[] = [...Object.values(this.art?.items ?? {}), ...Object.values(this.sp).flat().filter((x): x is HTMLCanvasElement => x instanceof HTMLCanvasElement)];
+    for (let i = 0; i < all.length; i += 3) {
+      for (const im of all.slice(i, i + 3)) g.drawImage(im, 0, 0, 32, 32);
+      g.getImageData(0, 0, 1, 1); // makes the browser really do it now
+      await new Promise<void>((ok) => requestAnimationFrame(() => ok()));
+    }
+    for (const bgIm of Object.values(this.art?.bg ?? {})) g.drawImage(bgIm, 0, 0, 32, 32);
+  }
+
   /** what happened in a step of the run, for the effects (the screen calls it before `draw`) */
   event(e: RunEvent, r: Run, reduced: boolean): void {
     const x = this.W / 2 + (r.x - this.cam) * this.W * LANE_FRAC;
@@ -273,6 +290,9 @@ export class Painter {
     const g = this.g;
     this.W = W;
     this.H = H;
+    // every picture is drawn with the best resampling (a big picture drawn small stays sharp)
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
     const bgIm = this.art?.bg[this.world.id];
     const key = `${W}x${H}${bgIm ? 'a' : ''}`;
     if (key !== this.bgKey || !this.bg) {
@@ -346,14 +366,106 @@ export class Painter {
       g.closePath();
       g.fill();
     }
-    // the lines between the lanes
-    g.strokeStyle = art ? this.world.line : 'rgba(255,255,255,.7)';
-    g.lineWidth = 3;
-    for (const l of [-0.5, 0.5]) {
-      g.beginPath();
-      g.moveTo(xAt(l, FAR), yAt(FAR));
-      g.lineTo(xAt(l, -F * 0.8), yAt(-F * 0.8));
-      g.stroke();
+    if (art) {
+      const wd = this.world;
+      // the kerbs: a stripe of colour on each side of the road, in stripes that run toward her, with a darker edge in and a light edge out
+      const KERB = 0.3;
+      for (const side of [-1, 1]) {
+        const xin = 1.5 * side, xout = (1.5 + KERB) * side;
+        g.fillStyle = wd.curb[1];
+        g.beginPath();
+        g.moveTo(xAt(xin, FAR), yAt(FAR));
+        g.lineTo(xAt(xout, FAR), yAt(FAR));
+        g.lineTo(xAt(xout, -F * 0.8), yAt(-F * 0.8));
+        g.lineTo(xAt(xin, -F * 0.8), yAt(-F * 0.8));
+        g.closePath();
+        g.fill();
+        g.fillStyle = wd.curb[0];
+        const per = 3;
+        const o2 = r.z % per;
+        for (let k = -1; k * per - o2 < VIEW; k++) {
+          const d0 = k * per - o2, d1 = d0 + per / 2;
+          if (d1 < -F * 0.8) continue;
+          const a0 = Math.max(d0, -F * 0.8), a1 = Math.min(d1, VIEW);
+          if (a1 <= a0) continue;
+          g.beginPath();
+          g.moveTo(xAt(xin, a1), yAt(a1));
+          g.lineTo(xAt(xout, a1), yAt(a1));
+          g.lineTo(xAt(xout, a0), yAt(a0));
+          g.lineTo(xAt(xin, a0), yAt(a0));
+          g.closePath();
+          g.fill();
+        }
+        // the inside edge of the kerb is a little darker, the outside a little lighter: it has a height
+        g.lineWidth = 3;
+        g.strokeStyle = 'rgba(0,0,0,.16)';
+        g.beginPath();
+        g.moveTo(xAt(xin, FAR), yAt(FAR));
+        g.lineTo(xAt(xin, -F * 0.8), yAt(-F * 0.8));
+        g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,.35)';
+        g.beginPath();
+        g.moveTo(xAt(xout, FAR), yAt(FAR));
+        g.lineTo(xAt(xout, -F * 0.8), yAt(-F * 0.8));
+        g.stroke();
+        // a soft shade on the road next to the kerb
+        g.fillStyle = 'rgba(0,0,0,.05)';
+        g.beginPath();
+        g.moveTo(xAt(xin, VIEW), yAt(VIEW));
+        g.lineTo(xAt(xin - 0.25 * side, VIEW), yAt(VIEW));
+        g.lineTo(xAt(xin - 0.25 * side, -F * 0.8), yAt(-F * 0.8));
+        g.lineTo(xAt(xin, -F * 0.8), yAt(-F * 0.8));
+        g.closePath();
+        g.fill();
+      }
+      // a fine texture: little things scattered on the road (the same places every time, they come toward her with the road)
+      const cell = 0.9;
+      const c0 = Math.floor(r.z / cell);
+      for (let k = 0; k < Math.ceil(VIEW / cell) + 1; k++) {
+        const n = c0 + k;
+        const d = n * cell - r.z;
+        if (d < -F * 0.7 || d > VIEW) continue;
+        const sc = this.p(d);
+        for (let j = 0; j < 2; j++) {
+          // a stable hash of the cell: where across the road, how big, which colour
+          const h = Math.imul(n * 2 + j + 1, 2654435761) >>> 0;
+          const lane = ((h & 255) / 255) * 2.8 - 1.4;
+          const sz = (1 + ((h >> 8) & 7) / 3) * 2.2 * sc;
+          g.fillStyle = wd.speck[(h >> 11) % wd.speck.length];
+          g.globalAlpha = 0.55;
+          g.beginPath();
+          g.ellipse(xAt(lane, d), yAt(d), sz * 1.6, sz * 0.7, 0, 0, 7);
+          g.fill();
+        }
+      }
+      g.globalAlpha = 1;
+      // the lines between the lanes: dashes that run toward her
+      g.fillStyle = wd.line;
+      const dash = 1.3, gap2 = 1.3;
+      const od = r.z % (dash + gap2);
+      for (const l of [-0.5, 0.5]) {
+        for (let k = -1; k * (dash + gap2) - od < VIEW; k++) {
+          const d0 = Math.max(k * (dash + gap2) - od, -F * 0.8), d1 = Math.min(k * (dash + gap2) - od + dash, VIEW);
+          if (d1 <= d0) continue;
+          g.beginPath();
+          g.moveTo(xAt(l - 0.03, d1), yAt(d1));
+          g.lineTo(xAt(l + 0.03, d1), yAt(d1));
+          g.lineTo(xAt(l + 0.03, d0), yAt(d0));
+          g.lineTo(xAt(l - 0.03, d0), yAt(d0));
+          g.closePath();
+          g.fill();
+        }
+      }
+    } else {
+      // the lines between the lanes
+      g.strokeStyle = 'rgba(255,255,255,.7)';
+      g.lineWidth = 3;
+      for (const l of [-0.5, 0.5]) {
+        g.beginPath();
+        g.moveTo(xAt(l, FAR), yAt(FAR));
+        g.lineTo(xAt(l, -F * 0.8), yAt(-F * 0.8));
+        g.stroke();
+      }
     }
     // places for the decorations of the side of the road (plain shapes now), going by
     for (let k = 0; k * 6 - (r.z % 6) < VIEW; k++) {

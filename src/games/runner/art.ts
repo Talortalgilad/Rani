@@ -14,11 +14,14 @@ export interface World {
   line: string;
   /** the colour of the band of ground at the sides (under the picture, so that nothing is empty when the screen is wider than the picture) */
   ground: string;
+  /** the kerbs of the road: two colours in stripes, and the little things scattered on the road (pebbles, sprinkles, shells) */
+  curb: [string, string];
+  speck: string[];
 }
 export const WORLDS: World[] = [
-  { id: 'carnival', bg: 'bg-runner-carnival', hz: 0.505, road: ['#f4dca6', '#efd196'], line: 'rgba(255,255,255,.75)', ground: '#9ad98a' },
-  { id: 'candy', bg: 'bg-runner-candy', hz: 0.462, road: ['#ffd6e6', '#ffc7de'], line: 'rgba(255,255,255,.8)', ground: '#ffc4d8' },
-  { id: 'beach', bg: 'bg-runner-beach', hz: 0.468, road: ['#e9c383', '#e0b573'], line: 'rgba(255,255,255,.7)', ground: '#f2d9a6' },
+  { id: 'carnival', bg: 'bg-runner-carnival', hz: 0.505, road: ['#f4dca6', '#efd196'], line: 'rgba(255,255,255,.75)', ground: '#9ad98a', curb: ['#ff5d8f', '#fff6e0'], speck: ['#d9b878', '#fff0c4'] },
+  { id: 'candy', bg: 'bg-runner-candy', hz: 0.462, road: ['#ffd6e6', '#ffc7de'], line: 'rgba(255,255,255,.8)', ground: '#ffc4d8', curb: ['#ff8fc0', '#fff3a8'], speck: ['#ff7aa8', '#7fe0ff', '#ffe066', '#b79cff'] },
+  { id: 'beach', bg: 'bg-runner-beach', hz: 0.468, road: ['#e9c383', '#e0b573'], line: 'rgba(255,255,255,.7)', ground: '#f2d9a6', curb: ['#2bb7d9', '#ffffff'], speck: ['#c99a55', '#fff2d8', '#ff9f80'] },
 ];
 
 /** the lollipop tree, tent, lamp, tree, flags, booth, cotton tree, signpost and balloon stand, and how tall each is (in lanes) */
@@ -99,13 +102,19 @@ function findSign(c: HTMLCanvasElement): { cx: number; cy: number; r: number } {
 
 const ITEMS = ['crate', 'barrier', 'haybale', 'gifts', 'puddle', 'bushes', 'cart', 'drums', 'pillar', 'gate', 'finish', 'star', 'balloons', 'magnet', 'shield', 'boost', 'heart', 'run1', 'run2', 'laugh', 'surprised', 'sorry', 'wave', 'flyaway', 'oneballoon', ...DECOR.map((d) => d.id)];
 
+const yieldToMain = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
+
 export async function loadArt(world: World = WORLDS[0]): Promise<Art> {
   const items: Record<string, HTMLCanvasElement> = {};
   const bg: Record<string, HTMLImageElement> = {};
   await Promise.all([
     ...ITEMS.map(async (id) => {
       const im = await loadImage(`${base()}runner/items/${id}.webp`);
-      if (im) items[id] = trimmed(im, id === 'finish' || id === 'gate' ? 512 : 256);
+      if (im) {
+        // one picture at a time, with a breath in between: the loading mark on the screen keeps turning
+        await yieldToMain();
+        items[id] = trimmed(im, id === 'finish' || id === 'gate' ? 512 : 256);
+      }
     }),
     (async () => {
       const im = await loadImage(`${base()}runner/bg/${world.bg}.webp`);

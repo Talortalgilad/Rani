@@ -5,7 +5,7 @@ import { createGenerator, type Question } from '../../math/generator';
 import { getState } from '../../storage';
 import type { GameContext, GameModule } from '../types';
 import { loadArt, WORLDS } from './art';
-import { drawRunner } from './character';
+import { drawRunner, readyRunner } from './character';
 import { createRun, gateCount, jump, move, step, type Run } from './engine';
 import { Painter, makeSprites } from './render';
 import { DEFAULT_TUNING, SLIDERS, cleanTuning, type Tuning } from './tuning';
@@ -44,6 +44,8 @@ class Chase {
   private dprSet = false;
   private slowFrames = 0;
   private state: 'ready' | 'count' | 'run' | 'end' = 'ready';
+  /** the pictures are loaded and decoded: only then the button of the start works */
+  private ready = false;
   private countT = 0;
   private countEl!: HTMLElement;
   private shownCount = -1;
@@ -59,6 +61,8 @@ class Chase {
   private panel!: HTMLElement;
   private reduced = false;
   private shownGate = -1;
+  /** when the run itself began (after the 3, 2, 1), for the measure of the first second */
+  private runFrom = 0;
   /** the time of `draw` (ms, a running average): for measuring on a slow device */
   private drawMsAvg = 0;
   private qOn = false;
@@ -76,15 +80,26 @@ class Chase {
     this.run = this.newRun();
     this.reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this.build();
-    // the cat is drawn once (from the saved-data format of the workshop), then kept
-    void drawRunner().then((p) => {
-      this.painter.sp.back = p.back;
-      this.painter.sp.front = p.front;
-    });
-    // the pictures of the world are loaded after the first frame (until then the plain shapes are drawn)
-    void loadArt(WORLDS[0]).then((a) => {
-      if (!this.dead) this.painter.art = a;
-    });
+    // everything is loaded and decoded while the start screen shows (a small mark turns); the button works only when it is all ready
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    void Promise.all([
+      // the cat is drawn once (from the saved-data format of the workshop), then kept: sharp, 512 px times the pixel ratio
+      drawRunner(readyRunner(), [], scale).then((p) => {
+        this.painter.sp.back = p.back;
+        this.painter.sp.front = p.front;
+      }),
+      loadArt(WORLDS[0]).then((a) => {
+        if (!this.dead) this.painter.art = a;
+      }),
+    ])
+      .catch(() => undefined)
+      .then(() => this.painter.warm())
+      .catch(() => undefined)
+      .then(() => {
+        if (this.dead) return;
+        this.ready = true;
+        this.markReady();
+      });
     this.size();
     this.ro = new ResizeObserver(() => this.size());
     this.ro.observe(this.root);
@@ -239,11 +254,12 @@ class Chase {
   // ---------------------------------------------------------------- the screens
   private show(s: 'ready' | 'count' | 'run' | 'end'): void {
     this.state = s;
+    if (s === 'run') this.runFrom = performance.now();
     const o = this.overlay;
     o.hidden = s === 'run' || s === 'count';
     if (s === 'ready') {
-      o.innerHTML = `<div class="rn-card"><h2>מרדף הבלונים</h2><p>שובי העורב חטף את הבלונים!</p><p>החליקי ימינה ושמאלה, הקישי כדי לקפוץ.</p><button type="button" class="rn-btn" data-go>יאללה!</button></div>`;
-      o.querySelector('[data-go]')!.addEventListener('click', () => this.begin());
+      o.innerHTML = `<div class="rn-card"><h2>מרדף הבלונים</h2><p>שובי העורב חטף את הבלונים!</p><p>החליקי ימינה ושמאלה, הקישי כדי לקפוץ.</p><button type="button" class="rn-btn" data-go ${this.ready ? '' : 'disabled'}>יאללה!</button><div class="rn-load" ${this.ready ? 'hidden' : ''}><i class="rn-spin"></i> טוענת…</div></div>`;
+      o.querySelector('[data-go]')!.addEventListener('click', () => this.ready && this.begin());
     } else if (s === 'end') {
       const r = this.run;
       const n = r.gates.length;
@@ -254,7 +270,15 @@ class Chase {
   }
 
   /** "3, 2, 1" while the squishy warms up, then the run */
+  /** the loading is over: the button works, the mark goes */
+  private markReady(): void {
+    const b = this.overlay.querySelector<HTMLButtonElement>('[data-go]');
+    if (b) b.disabled = false;
+    this.overlay.querySelector<HTMLElement>('.rn-load')?.setAttribute('hidden', '');
+  }
+
   private begin(): void {
+    if (!this.ready) return;
     this.show('count');
     this.paused = false;
     this.last = 0;
@@ -433,7 +457,7 @@ class Chase {
     this.root.remove();
   }
   /** for the browser tests */
-  get api(): { run: Run; tuning: Tuning; gestures: Gesture[]; fps(): number; worst(): number; begin(): void; again(): void; setBrain(f: ((r: Run, dt: number) => void) | null): void; act(g: Gesture): void; state(): string; gates: number; drawMs(): number; particles(q: number): void; scale(): number } {
+  get api(): { run: Run; tuning: Tuning; gestures: Gesture[]; fps(): number; worst(): number; begin(): void; again(): void; setBrain(f: ((r: Run, dt: number) => void) | null): void; act(g: Gesture): void; ready(): boolean; state(): string; gates: number; drawMs(): number; first(): { t: number[]; from: number }; particles(q: number): void; scale(): number } {
     const self = this;
     return {
       get run() { return self.run; },
@@ -452,7 +476,9 @@ class Chase {
       },
       begin: () => self.begin(),
       act: (g) => self.act(g),
+      ready: () => self.ready,
       drawMs: () => self.drawMsAvg,
+      first: () => ({ t: self.frames.slice(), from: self.runFrom }),
       particles: (q) => (self.painter.fx.q = q),
       scale: () => self.dpr,
       again: () => self.again(),
