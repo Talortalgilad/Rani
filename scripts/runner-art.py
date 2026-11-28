@@ -4,6 +4,7 @@
   python3 scripts/runner-art.py bg      the three backgrounds -> public/runner/bg/<id>.webp (1080 x 1920)
   python3 scripts/runner-art.py backs   the nine animals from behind -> public/squishy/shapes/<id>-back.webp (the rabbit from the picture on green: a chroma key),
                                         then `python3 scripts/squishy-art.py partsback` makes the part maps (see there)
+  python3 scripts/runner-art.py runs    the two pictures of a run for seven animals (assets/runner-raw/animals-back-run.jpg + the rabbit on green) -> shapes/<id>-back-run1.webp and -run2.webp (the mirror), then `squishy-art.py partsback`
   python3 scripts/runner-art.py sheet   the contact sheets (assets/runner-items-contact.png on a dark ground, assets/runner-backs-contact.png)
 
 The files are JPG: the white of the page is not pure and the shadows under the objects are soft and grey. The page and the shadows are found as the pale, colourless area that touches the edge of the
@@ -11,7 +12,7 @@ crop (a flood from the edge), and removed; what is enclosed by the object stays 
 """
 import importlib.util, json, os, sys
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 from scipy import ndimage as ndi
 
 RAW = 'assets/runner-raw/'
@@ -24,6 +25,10 @@ DATA = json.load(open(RAW + 'runner-art.json'))
 ANIMALS = ['cat', 'dog', 'rabbit', 'fish', 'bird', 'lion', 'monkey', 'elephant', 'giraffe']
 BACK_FILE = 'Gemini_Generated_Image_mkvpqtmkvpqtmkvp.jpg'
 RABBIT_FILE = 'Gemini_Generated_Image_g3rym5g3rym5g3ry.jpg'
+# the animals running, from behind (assets/runner-raw/animals-back-run.jpg: 3x3 in the order of ANIMALS, the right leg up; the rabbit again on green). The fish and the giraffe are not used (not symmetric in this view): they hop.
+RUN_FILE = 'animals-back-run.jpg'
+RUN_RABBIT = 'rabbit-back-run-green.jpg'
+RUN_ANIMALS = ['cat', 'dog', 'rabbit', 'bird', 'lion', 'monkey', 'elephant']
 # per item: what to do beyond the general cut ('soft': keep the soft edge of the rembg mask; 'specks': remove loose specks; 'skip': not used)
 ITEM = {'cottontree': {'soft': True}, 'tree': {'holes': 900}, 'cart': {'glass': True}, 'lookback': {'skip': True}, 'magnet': {'specks': 0.02}, 'boost': {'specks': 0.02}, 'gate': {'specks': 0.02}, 'gate_right': {'skip': True}}
 
@@ -195,6 +200,67 @@ def backs():
     print('backs', len(objs), flush=True)
 
 
+def _axis(a):
+    """the axis of the body and the head: the middle of what is opaque in the upper part (the head and the body; the raised leg and the arms are lower or small)"""
+    ys, xs = np.where(a > 40)
+    y0, y1 = ys.min(), ys.max()
+    sel = (ys >= y0 + 0.04 * (y1 - y0)) & (ys <= y0 + 0.5 * (y1 - y0))
+    return float(xs[sel].mean())
+
+
+def _head_width(a):
+    ys, xs = np.where(a > 40)
+    y0, y1 = ys.min(), ys.max()
+    ws = []
+    for y in range(int(y0 + 0.06 * (y1 - y0)), int(y0 + 0.28 * (y1 - y0))):
+        row = np.where(a[y] > 40)[0]
+        if len(row):
+            ws.append(row.max() - row.min())
+    return float(np.median(ws))
+
+
+def _bottom(a):
+    return int(np.where(a > 40)[0].max())
+
+
+def runs():
+    """the two pictures of a run: the picture as it is, and its mirror. Both are brought to the size of the standing picture from behind (by the width of the head), the bottom of the planted foot
+    stands where the bottom of the standing one stands, and the AXIS of the body and the head is at the middle of the 512 picture: the mirror is made round it, so that the squishy does not jump
+    sideways between the steps."""
+    from rembg import new_session
+    session = new_session('u2net')
+    sheet = Image.open(RAW + RUN_FILE).convert('RGB')
+    objs = sheet_objects(sheet, 9)
+    assert len(objs) == 9, len(objs)
+    for box, name in zip(objs, ANIMALS):
+        if name not in RUN_ANIMALS:
+            continue
+        if name == 'rabbit':
+            res = chroma(RAW + RUN_RABBIT)
+        else:
+            res, _, _ = cut_one(sheet, box, session, name, grey=18 if name == 'elephant' else 14, bright=212 if name == 'elephant' else 175)
+        run = np.array(res)
+        ax = _axis(run[:, :, 3])
+        im = Image.fromarray(run, 'RGBA')
+        # the axis of the body and the head at the middle of the picture (the picture itself stays as it is: the size of the standing picture is matched at run time, by the head)
+        shift = int(round(256 - ax))
+        canvas = Image.new('RGBA', (512, 512), (0, 0, 0, 0))
+        canvas.paste(im, (shift, 0), im)
+        a2 = np.array(canvas)[:, :, 3]
+        ys, xs = np.where(a2 > 12)
+        k = 1.0
+        while xs.min() <= 3 or xs.max() >= 508:
+            # it would reach the edge: a little smaller, round the axis, and the same for the other frame (it is its mirror)
+            k *= 0.96
+            sm = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+            canvas = Image.new('RGBA', (512, 512), (0, 0, 0, 0))
+            canvas.paste(sm, (int(round(256 - ax * k)), int(round((512 - sm.height) / 2))), sm)
+            ys, xs = np.where(np.array(canvas)[:, :, 3] > 12)
+        canvas.save(f'public/squishy/shapes/{name}-back-run1.webp', 'WEBP', quality=90, method=6, exact=True)
+        ImageOps.mirror(canvas).save(f'public/squishy/shapes/{name}-back-run2.webp', 'WEBP', quality=90, method=6, exact=True)
+        print(f'{name}: axis {ax:.0f} -> 256 (shifted {shift}), scale {k:.2f}, x {xs.min()}..{xs.max()}', flush=True)
+
+
 def bg():
     os.makedirs('public/runner/bg', exist_ok=True)
     for b in DATA['backgrounds']:
@@ -209,4 +275,4 @@ def bg():
 
 if __name__ == '__main__':
     for step in sys.argv[1:] or ['items', 'bg']:
-        {'items': items, 'bg': bg, 'backs': backs}[step]()
+        {'items': items, 'bg': bg, 'backs': backs, 'runs': runs}[step]()

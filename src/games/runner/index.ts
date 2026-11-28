@@ -107,7 +107,7 @@ class Chase {
       drawRunner(readyRunner(), [], scale).then((p) => {
         this.painter.sp.back = p.back;
         this.painter.sp.front = p.front;
-        this.painter.setRunFrames(p.run);
+        this.painter.setRunFrames(p.run, p.runScale);
       }),
       loadArt(WORLDS[0]).then((a) => {
         if (!this.dead) this.painter.art = a;
@@ -578,7 +578,7 @@ class Chase {
         const p = await drawRunner({ ...newSquishy(id), colors: colors ?? originalColors(id) }, [], Math.min(window.devicePixelRatio || 1, 2));
         self.painter.sp.back = p.back;
         self.painter.sp.front = p.front;
-        self.painter.setRunFrames(p.run);
+        self.painter.setRunFrames(p.run, p.runScale);
       },
       learned: (j, m) => {
         self.learned = { jump: j, move: m };

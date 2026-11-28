@@ -454,6 +454,32 @@ BACK_ZONES = {'dog': {2: [(70, 30, 205, 265), (332, 20, 445, 230)]},
               'fish': {3: [(170, 15, 360, 190), (65, 205, 175, 375), (95, 375, 235, 475), (330, 150, 480, 205), (320, 395, 440, 470)]}}
 
 
+# parts that show on the picture of a run and not from standing (the pink inside of the ears of the elephant, seen from behind)
+RUN_EXTRA = {'elephant': [2]}
+# where a part may be in the picture of the first run (the same for the mirror, x -> 512 - x)
+RUN_ZONES = {'dog': {2: [(95, 25, 215, 235), (300, 15, 430, 200)]}}
+
+
+# the pads of the raised foot, as points of the picture of the first run (x, y of the 512 picture; the second picture is the mirror: x -> 512 - x). The pad is small, and a few points in it are enough.
+RUN_PAD_SEEDS = {
+    'cat': [(353, 457), (350, 461), (357, 453)], 'dog': [(362, 457), (358, 462), (366, 453)], 'rabbit': [(336, 461), (333, 465), (340, 457)],
+    'lion': [(362, 461), (358, 465), (366, 457)], 'monkey': [(358, 457), (355, 461), (362, 453)], 'elephant': [(355, 457), (352, 461), (359, 453)],
+}
+
+
+def find_pad(rgba, lab, inner, name='', suffix=''):
+    """the colour of the pads of the raised foot: the median of small patches round the points set by hand (see RUN_PAD_SEEDS) -> (rgb, None), or None (the bird has no pads: its feet are yellow)"""
+    pts = RUN_PAD_SEEDS.get(name)
+    if not pts:
+        return None
+    patches = []
+    for (x, y) in pts:
+        if suffix == '-back-run2':
+            x = 511 - x
+        patches.append(rgba[max(0, y - 2):y + 3, max(0, x - 2):x + 3, :3].reshape(-1, 3))
+    return np.median(np.vstack(patches), axis=0), None
+
+
 def back():
     """the sheet of the animals from behind: the same cut as the front"""
     sh = DATA.get('backs')
@@ -508,8 +534,36 @@ def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps
                 dist[np.ix_((~zone).reshape(-1), np.where(sl == part)[0])] = 1e9
             full = sl[np.argmin(dist, axis=1)].reshape(a.shape)
         else:
-            ref = rgb2lab(np.array([m['colors'][i - 1] for i in allowed], dtype=float)[None] / 255)[0] * np.array([lw, 1, 1])
-            full = np.array(allowed)[np.argmin(((f.reshape(-1, 1, 3) - ref[None]) ** 2).sum(-1), axis=1)].reshape(a.shape)
+            ref_parts = list(allowed)
+            ref_rgb = [m['colors'][i - 1] for i in allowed]
+            if suffix != '-back':
+                # a picture of a run: more parts show than from standing (the inside of the ears of the elephant), and the pads of the raised foot: each pad goes to the part of the FRONT picture whose original
+                # colour is the nearest to its own
+                for extra in RUN_EXTRA.get(name, []):
+                    if extra not in ref_parts:
+                        ref_parts.append(extra)
+                        ref_rgb.append(m['colors'][extra - 1])
+                pad = find_pad(rgba, lab, inner, name, suffix)
+                if pad is not None:
+                    pad_rgb, _ = pad
+                    front_lab = rgb2lab(np.array(m['colors'], dtype=float)[None] / 255)[0]
+                    pad_lab = rgb2lab(np.array(pad_rgb, dtype=float)[None, None] / 255)[0, 0]
+                    part = int(np.argmin(((front_lab - pad_lab) ** 2).sum(-1))) + 1
+                    ref_parts.append(part)
+                    ref_rgb.append([int(v) for v in pad_rgb])
+                    print(f"  {name}{suffix}: the pads {tuple(int(v) for v in pad_rgb)} -> part {part} of the front picture (colour {m['colors'][part - 1]})", flush=True)
+            ref = rgb2lab(np.array(ref_rgb, dtype=float)[None] / 255)[0] * np.array([lw, 1, 1])
+            dist = ((f.reshape(-1, 1, 3) - ref[None]) ** 2).sum(-1)
+            if suffix != '-back':
+                # the cream of the ears of the dog is the ears only (the second picture is the mirror of the first)
+                for part, boxes in RUN_ZONES.get(name, {}).items():
+                    zone = np.zeros(a.shape, bool)
+                    for (x0, y0, x1, y1) in boxes:
+                        if suffix == '-back-run2':
+                            x0, x1 = 512 - x1, 512 - x0
+                        zone[y0:y1, x0:x1] = True
+                    dist[np.ix_((~zone).reshape(-1), [i for i, q in enumerate(ref_parts) if q == part])] = 1e9
+            full = np.array(ref_parts)[np.argmin(dist, axis=1)].reshape(a.shape)
         full[~inner] = 0
         n = len(m['colors'])
         # smoothing of the borders and the loose specks (not `refine`: it renumbers the parts, and here the numbers are those of the front)

@@ -238,7 +238,8 @@ export class Painter {
   /** the hop (its phase 0..1), the two pictures of a run if there are (set by `setRunFrames`), the last sign of the step of those, a call at each landing (for the sound), where the squishy's hand is on the screen, where Shovi is */
   private hopU = 0;
   private runFrames: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
-  private prevSin = 0;
+  private runScale = 1;
+  private runIdx = 0;
   onHop: (() => void) | null = null;
   private catHand = { x: 0, y: 0 };
   private shoviPos: { x: number; y: number; h: number; w: number } | null = null;
@@ -883,8 +884,10 @@ export class Painter {
    * landing it is squashed wide and springs back a little (a damped spring), and it leans forward a little all the time. A puff of dust at each landing; the shadow shrinks in the air.
    * When the pictures of a run (two frames of an animal from behind, optional: `setRunFrames`) are there, they are shown one after the other at the pace of the steps instead.
    */
-  setRunFrames(frames: [HTMLCanvasElement, HTMLCanvasElement] | null): void {
+  setRunFrames(frames: [HTMLCanvasElement, HTMLCanvasElement] | null, scale = 1): void {
     this.runFrames = frames;
+    this.runScale = scale;
+    this.runIdx = 0;
   }
 
   private player(r: Run, W: number, H: number, laneW: number, yF: number, camX: number, time: number, reduced: boolean, dt: number, warm: boolean): void {
@@ -900,6 +903,8 @@ export class Painter {
     this.dizzy = Math.max(0, this.dizzy - dt);
     this.landSquash = Math.max(0, this.landSquash - dt);
     const moving = !warm && r.phase === 'run' && r.speedNow > 0.1;
+    // with the two pictures of a run (an animal), they replace the hop; the countdown and the joy use the standing picture and the front one
+    const useFrames = !!this.runFrames && !!this.sp.back && !turned && !warm && r.phase === 'run';
     // the hop: the phase of a hop goes round faster with the speed (2.5 a second at the usual one); the first 68% of it is the air, then the landing and the spring
     const HOP_AIR = 0.68;
     let landed = false;
@@ -907,7 +912,7 @@ export class Painter {
     let hopH = 0;
     let springS = 0;
     const rate = warm ? 3.2 : Math.max(1.2, Math.min(4.6, 2.5 * (r.speedNow / 9)));
-    if (!reduced && (moving || warm) && r.jt < 0) {
+    if (!reduced && (moving || warm) && r.jt < 0 && !useFrames) {
       const before = this.hopU;
       this.hopU += dt * rate;
       if (before < HOP_AIR && this.hopU >= HOP_AIR) landed = true;
@@ -941,7 +946,13 @@ export class Painter {
         const k = this.landSquash / 0.18;
         sy = 1 - 0.24 * k;
         sx = 1 + 0.2 * k;
-      } else if (moving || warm) {
+      } else if (useFrames && moving) {
+        // between the steps: a small hop of the body and a light squash at each landing, so that the change of picture does not look like a flicker
+        const bb = Math.abs(Math.sin(this.runPhase));
+        hop = bb * hC * 0.075;
+        sy = 0.94 + 0.06 * bb;
+        sx = 1.05 - 0.05 * bb;
+      } else if ((moving || warm) && !useFrames) {
         if (hopU < HOP_AIR) {
           // stretched in the air, most on the way up
           const e = Math.sin((Math.PI * hopU) / HOP_AIR);
@@ -971,20 +982,20 @@ export class Painter {
         sx = 0.97;
       }
     }
-    // the picture: the front one in the joy; from behind otherwise (the two frames of a run, if there are any, at the pace of the steps)
+    // the picture: the front one in the joy; from behind otherwise. With the two pictures of a run: one after the other at the pace of the steps (faster with the speed); in a jump over an obstacle
+    // and at the landing the picture that is there stays, stretched and squashed like the others
     let img: HTMLCanvasElement | null = turned ? this.sp.front : this.sp.back;
     let frameK = 1;
-    if (!turned && this.runFrames && moving && r.jt < 0 && !reduced) {
-      if (this.runPhase === 0 && this.prevSin === 0) this.prevSin = 1;
-      this.runPhase += dt * Math.max(3, r.speedNow * 1.2);
-      const k = Math.sin(this.runPhase) >= 0 ? 0 : 1;
-      img = this.runFrames[k];
-      if (this.sp.back) frameK = img.height / this.sp.back.height;
-      sy = 1;
-      sx = 1;
-      hop = 0;
-      landed = (Math.sin(this.runPhase) >= 0) !== (this.prevSin >= 0);
-      this.prevSin = Math.sin(this.runPhase);
+    if (useFrames && this.runFrames && this.sp.back) {
+      if (moving && r.jt < 0 && !reduced) {
+        const before = Math.sin(this.runPhase) >= 0;
+        this.runPhase += dt * Math.max(3, r.speedNow * 1.2);
+        const after = Math.sin(this.runPhase) >= 0;
+        this.runIdx = after ? 0 : 1;
+        landed = before !== after;
+      }
+      img = this.runFrames[this.runIdx];
+      frameK = (img.height / this.sp.back.height) * this.runScale;
     }
     const lift = r.h * hC * 1.25;
     // the shadow: smaller and paler the higher she is (in a jump, or in a hop)
