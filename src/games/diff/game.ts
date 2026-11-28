@@ -5,7 +5,7 @@ import { fillColors, loadStore, newSquishy, type SquishyData } from '../squishy/
 import { originalColors, shapeInfo } from '../squishy/shapes';
 import type { GameContext } from '../types';
 import { loadArt, prepareSquishies, type DiffArt } from './art';
-import { generate, hitDiff, IMG_H, IMG_W, MAX_COUNT, MIN_COUNT, rectCenter, rectQuarter, ringOf, RING_MAX, type Diff, type Item, type Level, type Picture, type SquishyPick } from './gen';
+import { generate, hitDiff, IMG_H, IMG_W, maxDiffsOf, MIN_COUNT, sceneById, rectCenter, rectQuarter, ringOf, RING_MAX, type Diff, type Item, type Level, type Picture, type SquishyPick } from './gen';
 import { drawScene, type Entry } from './render';
 
 const SCENE = 'picnic';
@@ -95,7 +95,7 @@ class DiffGame {
 
   constructor(private c: GameContext) {
     const lv = c.load<Partial<Level> | null>('level', null);
-    this.level = { count: Math.min(MAX_COUNT, Math.max(MIN_COUNT, Math.round(Number(lv?.count) || DEFAULT_LEVEL.count))), fineness: Math.min(4, Math.max(1, Math.round(Number(lv?.fineness) || DEFAULT_LEVEL.fineness))) };
+    this.level = { count: Math.min(maxDiffsOf(sceneById(SCENE)), Math.max(MIN_COUNT, Math.round(Number(lv?.count) || DEFAULT_LEVEL.count))), fineness: Math.min(4, Math.max(1, Math.round(Number(lv?.fineness) || DEFAULT_LEVEL.fineness))) };
     this.reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     try {
       this.lab = sessionStorage.getItem('diff-lab') === '1';
@@ -173,7 +173,7 @@ class DiffGame {
   private buildPanel(): void {
     const p = this.panel;
     p.innerHTML = `
-      <label>מספר ההבדלים<b data-v="count"></b><input type="range" min="${MIN_COUNT}" max="${MAX_COUNT}" step="1" data-k="count"></label>
+      <label>מספר ההבדלים<b data-v="count"></b><input type="range" min="${MIN_COUNT}" max="${maxDiffsOf(sceneById(SCENE))}" step="1" data-k="count"></label>
       <label>דרגת העדינות<b data-v="fineness"></b><input type="range" min="1" max="4" step="1" data-k="fineness"></label>
       <label>הזרע של התמונה<input type="number" data-seed min="1" max="999999999" step="1"></label>
       <div class="df-note">עדינות 1: חסר והתחלף. 2 ומעלה: גם צבע. מ-3: חפצים קטנים יותר. המספרים חלים על התמונה הבאה.</div>

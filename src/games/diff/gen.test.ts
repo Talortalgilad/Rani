@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSETS, MAX_PER_QUARTER, MIN_SMALL, RING_MAX, RING_PAD, rectHalf, ringOf, tonesClear, MIN_APART, MIN_HUE, PX, audit, covered, drawOrder, generate, hitDiff, hueDiff, rejected, rgbToHsl, sceneById, turnColors, type Level, type Picture, type RGB, type SquishyPick } from './gen';
+import { ASSETS, MAX_PER_QUARTER, SMALL_RATIO, SEAT_COVER, coveredIn, maxDiffsOf, RING_MAX, RING_PAD, rectHalf, ringOf, tonesClear, MIN_APART, MIN_HUE, PX, audit, covered, drawOrder, generate, hitDiff, hueDiff, rejected, rgbToHsl, sceneById, turnColors, type Level, type Picture, type RGB, type SquishyPick } from './gen';
 
 const mk = (id: string, shape: string, colors: RGB[], main = 0): SquishyPick => ({ id, shape, colors, main: colors[main] });
 /** the ready squishies (the colours are the ones of the molds) */
@@ -137,11 +137,14 @@ describe('the pictures of "What changed?"', () => {
     const order = drawOrder(p.a);
     for (let i = 1; i < order.length; i++) expect(order[i].layer).toBeGreaterThanOrEqual(order[i - 1].layer);
   });
-  it('how many differences the scene holds: 3 to 5 always, and 6 and 7 as far as the places allow', () => {
-    const got = { 6: 0, 7: 0 };
-    for (let seed = 1; seed <= 60; seed++) for (const count of [6, 7] as const) if (generate(seed, 'picnic', { count, fineness: 3 }, READY).diffs.length === count) got[count]++;
+  it('how many differences the scene holds: 3 to 5 always, and 6 as far as the places allow', () => {
+    const got = { 3: 0, 4: 0, 5: 0, 6: 0, '6 at fineness 1': 0 };
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const count of [3, 4, 5, 6] as const) if (generate(seed, 'picnic', { count, fineness: 3 }, READY).diffs.length === count) got[count]++;
+      if (generate(seed, 'picnic', { count: 6, fineness: 1 }, READY).diffs.length === 6) got['6 at fineness 1']++;
+    }
     // eslint-disable-next-line no-console
-    console.log(`pictures with all 6 differences: ${got[6]} of 60; with all 7: ${got[7]} of 60`);
+    console.log(`pictures with all the differences asked, of 60: ${JSON.stringify(got)}`);
     expect(got[6]).toBeGreaterThan(0);
   });
   it('the check really finds a picture that is not fair (so that "no rejection" is not because it sees nothing)', () => {
@@ -211,7 +214,7 @@ describe('the pictures of "What changed?"', () => {
       }
     }
   });
-  it('fineness 1 and 2 change only the big things (trees, the stall, the sky, the ones who sit, the corner); the food and the toy only from 3; and the food is at least 48 px on a screen 360 wide', () => {
+  it('fineness 1 and 2 change only the big things (trees, the stall, the sky, the ones who sit, the corner); the food and the toy only from 3', () => {
     const small = new Set(sceneById('picnic').slots.filter((s) => s.size === 'small').map((s) => s.id));
     expect(small).toEqual(new Set(['food-1', 'food-2', 'food-3', 'toy']));
     let smallChanged = 0;
@@ -222,11 +225,51 @@ describe('the pictures of "What changed?"', () => {
         if (lv.fineness < 3) expect(small.has(d.slot)).toBe(false);
         else if (small.has(d.slot)) smallChanged++;
       }
-      for (const it of [...p.a, ...p.b]) if (small.has(it.slot)) expect(Math.max(it.w, it.h)).toBeGreaterThanOrEqual(MIN_SMALL - 1e-6);
     }
-    // 48 px at 360 wide (a picture 328 px wide) is 146 units: the food is drawn at 150
-    expect(MIN_SMALL).toBeCloseTo(146.3, 0);
     expect(smallChanged).toBeGreaterThan(100);
+  });
+  it('the layout: the food and the toy are 45% to 55% of the height of the one who sits; they stand in the front row of the blanket in the gaps between the ones who sit, not in front of them; nothing covers more than 15% of one who sits, and his face (the upper third) is never covered', () => {
+    const sc = sceneById('picnic');
+    const sits = sc.slots.filter((x) => x.id.startsWith('sit'));
+    const smalls = sc.slots.filter((x) => x.size === 'small');
+    // by the places: a small thing is in a gap (its middle between two who sit, or beside the last), never in front of the middle of one
+    for (const sm of smalls) for (const st of sits) expect(Math.abs(sm.x - st.x)).toBeGreaterThan(70);
+    let worst = 0;
+    for (let seed = 1; seed <= 500; seed++) {
+      const p = generate(seed, 'picnic', { count: 3 + (seed % 3), fineness: 3 }, READY);
+      for (const list of [p.a, p.b]) {
+        const seated = list.filter((i) => i.slot.startsWith('sit'));
+        const mean = seated.reduce((a, i) => a + i.h, 0) / seated.length;
+        for (const it of list.filter((i) => smalls.some((x) => x.id === i.slot))) {
+          expect(it.h / mean).toBeGreaterThanOrEqual(SMALL_RATIO[0] - 1e-9);
+          expect(it.h / mean).toBeLessThanOrEqual(SMALL_RATIO[1] + 1e-9);
+          // in the front row: its bottom is lower on the picture than the bottom of every one who sits
+          for (const st of seated) expect(it.y + it.h).toBeGreaterThan(st.y + st.h);
+        }
+        for (const it of seated) {
+          const c = covered(it, list);
+          worst = Math.max(worst, c);
+          expect(c).toBeLessThanOrEqual(SEAT_COVER);
+          expect(coveredIn({ x: it.x, y: it.y, w: it.w, h: it.h / 3 }, it, list)).toBe(0);
+        }
+      }
+    }
+    // eslint-disable-next-line no-console
+    console.log(`the worst cover of one who sits, in 1000 pictures: ${(worst * 100).toFixed(1)}%`);
+  });
+  it('the toy and the corner squishy do not overlap, and the corner is seen whole (nothing over it)', () => {
+    for (let seed = 1; seed <= 500; seed++) {
+      const p = generate(seed, 'picnic', { count: 3, fineness: 3 }, READY);
+      for (const list of [p.a, p.b]) {
+        const corner = list.find((i) => i.slot === 'corner');
+        const toy = list.find((i) => i.slot === 'toy');
+        if (!corner || !toy) continue;
+        const ox = Math.min(corner.x + corner.w, toy.x + toy.w) - Math.max(corner.x, toy.x);
+        const oy = Math.min(corner.y + corner.h, toy.y + toy.h) - Math.max(corner.y, toy.y);
+        expect(ox > 0 && oy > 0).toBe(false);
+        expect(covered(corner, list)).toBe(0);
+      }
+    }
   });
   it('the food on the blanket is not crowded: the places of the small things do not touch each other, and the ones who sit do not hide them', () => {
     const slots = sceneById('picnic').slots.filter((s) => s.size === 'small');
@@ -336,5 +379,36 @@ describe('the pictures of "What changed?"', () => {
     expect(sky.length).toBeGreaterThanOrEqual(3);
     expect(sky.some((k) => ASSETS[k].white)).toBe(true);
     for (let seed = 1; seed <= 300; seed++) expect(generate(seed, 'picnic', { count: 3, fineness: 2 }, READY).a.some((i) => i.kind === 'park:hotairballoon')).toBe(false);
+  });
+  it('the sky has a free place, between the left tree and the big wheel and above them: it does not overlap the tree, the stall, the amusement park of the background, nor the wheel and the balloon, and its middle is at least 90 px (at 360 wide) from the middle of the tree', () => {
+    const sc = sceneById('picnic');
+    const sky = sc.slots.find((x) => x.id === 'sky')!;
+    const tree = sc.slots.find((x) => x.id === 'tree-left')!;
+    const box = (s: { x: number; y: number; w: number; h: number }): { x: number; y: number; w: number; h: number } => ({ x: s.x - s.w / 2, y: s.y - s.h, w: s.w, h: s.h });
+    const hit = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    const skyBox = box(sky);
+    // measured on the picture (units of the scene): the carousel, the tents, the stall of the background, the big wheel, the balloon
+    const BG = [{ x: 294, y: 295, w: 81, h: 85 }, { x: 469, y: 301, w: 94, h: 76 }, { x: 612, y: 300, w: 73, h: 77 }, { x: 685, y: 339, w: 44, h: 41 }, { x: 362, y: 232, w: 113, h: 132 }, { x: 575, y: 216, w: 54, h: 79 }];
+    for (const r of BG) expect(hit(skyBox, r)).toBe(false);
+    expect(hit(skyBox, box(tree))).toBe(false);
+    expect(hit(skyBox, box(sc.slots.find((x) => x.id === 'stall')!))).toBe(false);
+    // above the tree, the stall and the wheel
+    expect(skyBox.y + skyBox.h).toBeLessThanOrEqual(232);
+    const [sx, sy] = [skyBox.x + skyBox.w / 2, skyBox.y + skyBox.h / 2];
+    const tb = box(tree);
+    const px = Math.hypot(sx - (tb.x + tb.w / 2), sy - (tb.y + tb.h / 2)) * (328 / 1000);
+    expect(px).toBeGreaterThanOrEqual(90);
+    // and every sky thing that is drawn there keeps the same
+    for (let seed = 1; seed <= 200; seed++) {
+      const it = generate(seed, 'picnic', { count: 3, fineness: 2 }, READY).a.find((i) => i.slot === 'sky')!;
+      for (const r of BG) expect(hit(it, r)).toBe(false);
+    }
+  });
+  it('this scene holds six differences at the most: the panel and the maker stop at 6', () => {
+    expect(maxDiffsOf(sceneById('picnic'))).toBe(6);
+    const p = generate(5, 'picnic', { count: 7, fineness: 3 }, READY);
+    expect(p.level.count).toBe(6);
+    expect(p.diffs).toHaveLength(6);
+    expect(audit(p, READY)).toEqual([]);
   });
 });

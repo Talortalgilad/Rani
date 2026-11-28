@@ -1,5 +1,5 @@
 {
-  "note": "The scenes of 'What changed?' (SPEC-diff.md 4). A scene is planned by hand: a picture for the background (a part of one that is already in the repo), and places. A place has where it stands (x, y: the middle of its bottom edge), the box a thing must fit in (w, h), its layer (higher is in front), and the pool that fills it. The scene is 1000 x 750; the ids of the pools are lists of the pictures of assets.json ('squish' is filled by the squishies of the shelf, or the ready ones). 'size' is 'big' (trees, stalls, the sky, the ones that sit, the corner: they change from fineness 1) or 'small' (the food and the toy: they change from fineness 3); 'minSide' is the size that a small thing is drawn at (the longer side), so that it is 48 px at 360 wide at the least. 'bg.dedicated' is a picture made for the scene (the whole picture, with the blanket in it): when the file is there it is the background and the blanket of the code is not drawn. The blanket and the grass are in the picture of the scene (bg.dedicated); 'blanketArea' is where the blanket is (y, left x, right x of its far edge and of its near edge): what sits on it stands inside. The hot-air balloon of the picture is in the background, so it is not in the pool of the sky.",
+  "note": "The scenes of 'What changed?' (SPEC-diff.md 4). A scene is planned by hand: a picture for the background (a part of one that is already in the repo), and places. A place has where it stands (x, y: the middle of its bottom edge), the box a thing must fit in (w, h), its layer (higher is in front), and the pool that fills it. The scene is 1000 x 750; the ids of the pools are lists of the pictures of assets.json ('squish' is filled by the squishies of the shelf, or the ready ones). 'size' is 'big' (trees, stalls, the sky, the ones that sit, the corner: they change from fineness 1) or 'small' (the food and the toy: they change from fineness 3); 'ratio' is the height of a small thing as a share of the height of the ones who sit (45 to 55%); 'sameHeight': a thing that replaces another in this place keeps its height. 'maxDiffs' is the most differences that this scene holds (6): a scene with more places holds more. 'bg.dedicated' is a picture made for the scene (the whole picture, with the blanket in it): when the file is there it is the background and the blanket of the code is not drawn. The blanket and the grass are in the picture of the scene (bg.dedicated); 'blanketArea' is where the blanket is (y, left x, right x of its far edge and of its near edge): what sits on it stands inside. The hot-air balloon of the picture is in the background, so it is not in the pool of the sky.",
   "scenes": [
     {
       "id": "picnic",
@@ -70,10 +70,10 @@
         },
         {
           "id": "sky",
-          "x": 215,
-          "y": 318,
-          "w": 120,
-          "h": 150,
+          "x": 330,
+          "y": 222,
+          "w": 110,
+          "h": 130,
           "layer": 0,
           "pool": "sky",
           "size": "big",
@@ -83,87 +83,106 @@
           "id": "sit-left",
           "x": 285,
           "y": 590,
-          "w": 155,
+          "w": 200,
           "h": 180,
           "layer": 3,
           "pool": "char",
           "size": "big",
-          "shadow": true
+          "shadow": true,
+          "sameHeight": true
         },
         {
           "id": "sit-mid",
           "x": 500,
           "y": 568,
-          "w": 140,
+          "w": 200,
           "h": 165,
           "layer": 2,
           "pool": "char",
           "size": "big",
-          "shadow": true
+          "shadow": true,
+          "sameHeight": true
         },
         {
           "id": "sit-right",
           "x": 715,
           "y": 590,
-          "w": 155,
+          "w": 200,
           "h": 180,
           "layer": 3,
           "pool": "squish",
           "size": "big",
-          "shadow": true
+          "shadow": true,
+          "sameHeight": true
         },
         {
           "id": "food-1",
           "x": 392,
           "y": 652,
-          "w": 150,
-          "h": 150,
+          "w": 130,
+          "h": 130,
           "layer": 4,
           "pool": "food",
           "size": "small",
-          "minSide": 150,
-          "shadow": true
+          "shadow": true,
+          "sameHeight": true,
+          "ratio": [
+            0.45,
+            0.55
+          ]
         },
         {
           "id": "food-2",
-          "x": 610,
+          "x": 608,
           "y": 652,
-          "w": 150,
-          "h": 150,
+          "w": 130,
+          "h": 130,
           "layer": 4,
           "pool": "food",
           "size": "small",
-          "minSide": 150,
-          "shadow": true
+          "shadow": true,
+          "sameHeight": true,
+          "ratio": [
+            0.45,
+            0.55
+          ]
         },
         {
           "id": "food-3",
           "x": 165,
           "y": 652,
-          "w": 150,
-          "h": 150,
+          "w": 130,
+          "h": 130,
           "layer": 4,
           "pool": "food",
           "size": "small",
-          "minSide": 150,
-          "shadow": true
+          "shadow": true,
+          "sameHeight": true,
+          "ratio": [
+            0.45,
+            0.55
+          ]
         },
         {
           "id": "toy",
           "x": 838,
           "y": 652,
-          "w": 150,
-          "h": 150,
+          "w": 130,
+          "h": 130,
           "layer": 5,
           "pool": "white",
           "size": "small",
-          "minSide": 150,
-          "shadow": true
+          "shadow": true,
+          "sameHeight": true,
+          "ratio": [
+            0.45,
+            0.55
+          ]
         },
         {
           "id": "corner",
           "x": 898,
-          "y": 572,
+          "y": 552,
           "w": 128,
           "h": 160,
           "layer": 5,
@@ -247,7 +266,8 @@
           55,
           945
         ]
-      }
+      },
+      "maxDiffs": 6
     }
   ]
 }

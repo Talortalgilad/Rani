@@ -22,8 +22,9 @@ export const EDGE = 8 * PX;
 export const MAX_COVER = 0.3;
 export const MAX_PER_QUARTER = 2;
 export const MIN_HUE = 60;
-/** a small thing is 48 px at least on its longer side on a screen 360 wide (the picture there is 328 px wide) */
-export const MIN_SMALL = (48 * IMG_W) / 328;
+/** the food and the toy are 45% to 55% of the height of the ones who sit; nothing covers more than 15% of one who sits, and his face (the upper third) is never covered at all */
+export const SMALL_RATIO: [number, number] = [0.45, 0.55];
+export const SEAT_COVER = 0.15;
 /** the circle round what was found: at most 40% of the width of the picture (all of it, with its white edge) and always inside the picture */
 export const RING_MAX = 0.4 * IMG_W;
 export const RING_PAD = 9;
@@ -32,10 +33,12 @@ export const MAX_COUNT = 7;
 
 export interface Asset { src: string; family: string; white?: boolean; squishy?: boolean; /** the colour that a food shows (food only) */ tone?: string; bbox: [number, number, number, number]; aspect: number }
 export const ASSETS = assetsJson as unknown as Record<string, Asset>;
-/** `size`: a big place changes from fineness 1, a small one (the food, the toy) only from 3; `minSide`: a small thing is drawn with its longer side this long (and not smaller) */
-export interface Slot { id: string; x: number; y: number; w: number; h: number; layer: number; pool: string; size: 'big' | 'small'; minSide?: number; /** a soft shadow under it (not for what is in the sky) */ shadow?: boolean }
+/** `size`: a big place changes from fineness 1, a small one (the food, the toy) only from 3 */
+export interface Slot { id: string; x: number; y: number; w: number; h: number; layer: number; pool: string; size: 'big' | 'small'; /** a thing that takes the place of another here keeps its height (the ones who sit, the food) */ sameHeight?: boolean; /** a small thing: its height as a share of the height of the ones who sit */ ratio?: [number, number]; /** a soft shadow under it (not for what is in the sky) */ shadow?: boolean }
 export interface Scene {
   id: string;
+  /** the most differences that this scene holds (6 here; a scene with more places holds more: stage 1) */
+  maxDiffs?: number;
   title: string;
   w: number;
   h: number;
@@ -162,7 +165,12 @@ const fitItem = (slot: Slot, kind: string, scale = 1): { x: number; y: number; w
   return { x: slot.x - w / 2, y: slot.y - h, w, h };
 };
 /** how big a thing is drawn in its place: a small thing exactly the size of its place, the others a little different from picture to picture */
-const scaleFor = (slot: Slot, rng: Rng): number => (slot.minSide ? 1 : 0.9 + rng() * 0.1);
+const scaleFor = (_slot: Slot, rng: Rng): number => 0.9 + rng() * 0.1;
+/** a thing of exactly this height in its place (null when it would be wider than the place) */
+const fitHeight = (slot: Slot, kind: string, h: number): { x: number; y: number; w: number; h: number } | null => {
+  const w = h * ASSETS[kind].aspect;
+  return w > slot.w + 1e-6 ? null : { x: slot.x - w / 2, y: slot.y - h, w, h };
+};
 const rectOf = (i: Item): Rect => ({ x: i.x, y: i.y, w: i.w, h: i.h });
 /** the order of drawing: the layer, then the lower on the picture is the nearer */
 export const drawOrder = (items: Item[]): Item[] => [...items].sort((p, q) => p.layer - q.layer || p.y + p.h - (q.y + q.h));
@@ -177,6 +185,23 @@ export function covered(item: Item, items: Item[]): number {
     for (let j = 0; j < n; j++) {
       const px = item.x + ((i + 0.5) / n) * item.w;
       const py = item.y + ((j + 0.5) / n) * item.h;
+      if (front.some((o) => px >= o.x && px <= o.x + o.w && py >= o.y && py <= o.y + o.h)) hit++;
+    }
+  }
+  return hit / (n * n);
+}
+const inter = (p: Rect, q: Rect): number => Math.max(0, Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x)) * Math.max(0, Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y));
+/** the share of a part (a rectangle) of a thing that the things in front of it cover */
+export function coveredIn(part: Rect, item: Item, items: Item[]): number {
+  const order = drawOrder(items);
+  const k = order.findIndex((o) => o.slot === item.slot);
+  const front = order.slice(k + 1);
+  const n = 12;
+  let hit = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const px = part.x + ((i + 0.5) / n) * part.w;
+      const py = part.y + ((j + 0.5) / n) * part.h;
       if (front.some((o) => px >= o.x && px <= o.x + o.w && py >= o.y && py <= o.y + o.h)) hit++;
     }
   }
@@ -220,20 +245,29 @@ function fill(rng: Rng, scene: Scene, squishies: SquishyPick[]): Item[] {
   const usedFamilies = new Set<string>();
   const usedSq = new Set<string>();
   for (const slot of scene.slots) {
+    // the height that a thing has here: a small thing is a share of the height of the ones who sit (they are placed before it, in the order of the places); the ones who sit have the height of their place
+    let want: number | null = null;
+    if (slot.ratio) {
+      const seated = items.filter((i) => i.slot.startsWith('sit'));
+      const mean = seated.reduce((a, i) => a + i.h, 0) / Math.max(1, seated.length);
+      want = mean * (slot.ratio[0] + 0.02 + rng() * (slot.ratio[1] - slot.ratio[0] - 0.04));
+    } else if (slot.sameHeight) want = slot.h;
+    const fits = (kind: string): boolean => want === null || fitHeight(slot, kind, want) !== null;
+    const place = (kind: string): { x: number; y: number; w: number; h: number } => (want === null ? fitItem(slot, kind, scaleFor(slot, rng)) : fitHeight(slot, kind, want)!);
     if (slot.pool === 'squish') {
-      const free = squishies.filter((s) => !usedSq.has(s.id) && !usedKinds.has(`sq:${s.shape}`));
+      const free = squishies.filter((s) => !usedSq.has(s.id) && !usedKinds.has(`sq:${s.shape}`) && fits(`sq:${s.shape}`));
       if (!free.length) continue;
       const s = pick(rng, free);
       usedSq.add(s.id);
       usedKinds.add(`sq:${s.shape}`);
-      items.push({ slot: slot.id, kind: `sq:${s.shape}`, sq: s.id, colors: s.colors.map((c) => [...c] as RGB), layer: slot.layer, ...fitItem(slot, `sq:${s.shape}`, scaleFor(slot, rng)) });
+      items.push({ slot: slot.id, kind: `sq:${s.shape}`, sq: s.id, colors: s.colors.map((c) => [...c] as RGB), layer: slot.layer, ...place(`sq:${s.shape}`) });
       continue;
     }
-    const pool = scene.pools[slot.pool].filter((k) => !usedFamilies.has(ASSETS[k].family));
+    const pool = scene.pools[slot.pool].filter((k) => !usedFamilies.has(ASSETS[k].family) && fits(k));
     const kind = pick(rng, pool);
     usedKinds.add(kind);
     usedFamilies.add(ASSETS[kind].family);
-    const it: Item = { slot: slot.id, kind, layer: slot.layer, ...fitItem(slot, kind, scaleFor(slot, rng)) };
+    const it: Item = { slot: slot.id, kind, layer: slot.layer, ...place(kind) };
     if (ASSETS[kind].white) it.tint = pick(rng, TINTS);
     items.push(it);
   }
@@ -256,9 +290,9 @@ function options(rng: Rng, scene: Scene, a: Item[], level: Level, squishies: Squ
     if (slot.pool !== 'squish') {
       const own = ASSETS[it.kind].family;
       // a small food is swapped only for a food of a clearly different colour; a small toy, for a toy painted a different colour
-      const alts = scene.pools[slot.pool].filter((k) => ASSETS[k].family !== own && !familiesUsed.has(ASSETS[k].family) && !kindsUsed.has(k) && (slot.size !== 'small' || !ASSETS[it.kind].tone || tonesClear(ASSETS[it.kind].tone, ASSETS[k].tone)));
+      const alts = scene.pools[slot.pool].filter((k) => ASSETS[k].family !== own && !familiesUsed.has(ASSETS[k].family) && !kindsUsed.has(k) && (slot.size !== 'small' || !ASSETS[it.kind].tone || tonesClear(ASSETS[it.kind].tone, ASSETS[k].tone)) && (!slot.sameHeight || fitHeight(slot, k, it.h) !== null));
       for (const k of shuffle(rng, alts).slice(0, 3)) {
-        const b: Item = { slot: it.slot, kind: k, layer: it.layer, ...fitItem(slot, k, scaleFor(slot, rng)) };
+        const b: Item = { slot: it.slot, kind: k, layer: it.layer, ...(slot.sameHeight ? fitHeight(slot, k, it.h)! : fitItem(slot, k, scaleFor(slot, rng))) };
         if (ASSETS[k].white) {
           const far = it.tint ? TINTS.filter((t) => hueDiff(tintHue(it.tint!), tintHue(t)) >= MIN_HUE) : TINTS;
           b.tint = pick(rng, far);
@@ -267,8 +301,8 @@ function options(rng: Rng, scene: Scene, a: Item[], level: Level, squishies: Squ
       }
     } else {
       // a squishy is swapped for another squishy of another mold (a different picture of the same pool)
-      const alts = squishies.filter((s) => !kindsUsed.has(`sq:${s.shape}`) && !a.some((x) => x.sq === s.id));
-      for (const s of shuffle(rng, alts).slice(0, 2)) out.push({ type: 'swap', slot: it.slot, a: it, b: { slot: it.slot, kind: `sq:${s.shape}`, sq: s.id, colors: s.colors.map((c) => [...c] as RGB), layer: it.layer, ...fitItem(slot, `sq:${s.shape}`, scaleFor(slot, rng)) } });
+      const alts = squishies.filter((s) => !kindsUsed.has(`sq:${s.shape}`) && !a.some((x) => x.sq === s.id) && (!slot.sameHeight || fitHeight(slot, `sq:${s.shape}`, it.h) !== null));
+      for (const s of shuffle(rng, alts).slice(0, 2)) out.push({ type: 'swap', slot: it.slot, a: it, b: { slot: it.slot, kind: `sq:${s.shape}`, sq: s.id, colors: s.colors.map((c) => [...c] as RGB), layer: it.layer, ...(slot.sameHeight ? fitHeight(slot, `sq:${s.shape}`, it.h)! : fitItem(slot, `sq:${s.shape}`, scaleFor(slot, rng))) } });
     }
     if (level.fineness >= 2) {
       if (it.tint) {
@@ -338,9 +372,12 @@ function attemptOnce(rng: Rng, scene: Scene, level: Level, squishies: SquishyPic
  * A fair picture for the seed. The same seed, scene and level always give the same picture (and the same `attempts`). A try that breaks a rule of fairness is thrown away and the next
  * try is made (the attempt number goes into the seed of the random numbers); `attempts` is how many tries it took (1: the first was fair).
  */
+/** the most differences that this scene holds */
+export const maxDiffsOf = (scene: Scene): number => Math.min(MAX_COUNT, scene.maxDiffs ?? MAX_COUNT);
+
 export function generate(seed: number, sceneId: string, level: Level, squishies: SquishyPick[], maxAttempts = 400): Picture {
   const scene = sceneById(sceneId);
-  const lv: Level = { count: Math.max(MIN_COUNT, Math.min(MAX_COUNT, Math.round(level.count))), fineness: Math.max(1, Math.min(4, Math.round(level.fineness))) };
+  const lv: Level = { count: Math.max(MIN_COUNT, Math.min(maxDiffsOf(scene), Math.round(level.count))), fineness: Math.max(1, Math.min(4, Math.round(level.fineness))) };
   let last: Picture | null = null;
   for (let n = 1; n <= maxAttempts; n++) {
     const r = attemptOnce(attemptRng(seed, n), scene, lv, squishies);
@@ -407,9 +444,23 @@ export function audit(p: Picture, squishies: SquishyPick[] = []): string[] {
       if (d.a.tint && d.b.tint && hueDiff(tintHue(d.a.tint), tintHue(d.b.tint)) < MIN_HUE) bad.push(`${d.slot}: toys of a near colour swapped`);
     }
   }
-  for (const it of [...p.a, ...p.b]) {
-    const slot = scene.slots.find((x) => x.id === it.slot);
-    if (slot?.minSide && Math.max(it.w, it.h) < MIN_SMALL - 1e-6) bad.push(`${it.slot}: smaller than 48 px`);
+  // the layout: the food and the toy are 45% to 55% of the height of the ones who sit, in both pictures; nothing covers more than 15% of one who sits, and his face (the upper third) is never covered
+  for (const list of [p.a, p.b]) {
+    const seated = list.filter((i) => i.slot.startsWith('sit'));
+    const mean = seated.reduce((x, i) => x + i.h, 0) / Math.max(1, seated.length);
+    for (const it of list) {
+      const slot = scene.slots.find((x) => x.id === it.slot);
+      if (slot?.ratio && mean > 0 && (it.h < SMALL_RATIO[0] * mean - 1e-6 || it.h > SMALL_RATIO[1] * mean + 1e-6)) bad.push(`${it.slot}: its height is not 45-55% of the one who sits`);
+    }
+    for (const it of seated) {
+      if (covered(it, list) > SEAT_COVER + 1e-9) bad.push(`${it.slot}: covered more than 15%`);
+      if (coveredIn({ x: it.x, y: it.y, w: it.w, h: it.h / 3 }, it, list) > 0) bad.push(`${it.slot}: the face is covered`);
+    }
+    // the corner is seen whole, and nothing overlaps the toy and the corner
+    const corner = list.find((i) => i.slot === 'corner');
+    if (corner && covered(corner, list) > 0) bad.push('the corner is covered');
+    const toy = list.find((i) => i.slot === 'toy');
+    if (corner && toy && inter(rectOf(corner), rectOf(toy)) > 0) bad.push('the toy and the corner overlap');
   }
   // spread: with three or more, one in the upper half and one in the lower half
   if (p.diffs.length >= 3) {
