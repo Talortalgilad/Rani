@@ -12,7 +12,7 @@ const throttle = Number(process.argv[2] || 1);
   // the start button with a real tap
   const bb = await (await p.$('[data-go]')).boundingBox();
   const touch = async (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
-  await touch('touchStart', bb.x + bb.width / 2, bb.y + bb.height / 2); await touch('touchEnd'); await p.waitForTimeout(500);
+  await touch('touchStart', bb.x + bb.width / 2, bb.y + bb.height / 2); await touch('touchEnd'); await p.waitForFunction(() => __runner.state() === 'run', null, { timeout: 20000 }); await p.waitForTimeout(300);
   const rnd = (a, b2) => a + Math.random() * (b2 - a);
   const results = [];
   const gesture = async (kind) => {
