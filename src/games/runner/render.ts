@@ -571,8 +571,12 @@ export class Painter {
           w = laneW * sc;
         }
         g.drawImage(pic || this.sp.crate, xAt(o.lane, d) - w / 2, y - h, w, h);
-        if (this.marks && !reduced0 && d > 0.8 && d < 20) this.arrow(xAt(o.lane, d), y - h - 8 * sc, 0, sc, time);
-        else if (this.marks && d > 0.8 && d < 20) this.arrow(xAt(o.lane, d), y - h - 8 * sc, 0, sc, 0);
+        if (this.marks && d > 0.8 && d < 20) {
+          // over the obstacle, and never lower than above the head of the squishy: when they are in the same lane she would hide it
+          const head = yF - hC * 1.25 - 16;
+          const ay = Math.abs(o.lane - r.x) < 0.7 ? Math.min(y - h - 10 * sc, head) : y - h - 10 * sc;
+          this.arrow(xAt(o.lane, d), ay, 0, sc, reduced0 ? 0 : time);
+        }
       } else if (x.kind === 1) {
         const o = r.obstacles[x.i];
         const cfg = TALL[o.v % TALL.length];
@@ -691,7 +695,7 @@ export class Painter {
   /** a little arrow over an obstacle (dir 0: up, for a jump; -1 and 1: to the side, for a change of lane): white with a dark edge, breathing a little */
   private arrow(x: number, y: number, dir: number, sc: number, time: number): void {
     const g = this.g;
-    const k = Math.max(0.95, sc * 1.25) * (1 + (time ? 0.12 * Math.sin(time * 5) : 0));
+    const k = Math.max(1.2, sc * 1.4) * (1 + (time ? 0.12 * Math.sin(time * 5) : 0));
     const s = 15 * k;
     g.save();
     g.translate(x, y - (dir === 0 && time ? Math.abs(Math.sin(time * 5)) * 4 * k : 0));
@@ -823,8 +827,8 @@ export class Painter {
       // Shovi from behind with his balloons: two frames of the run, a laugh at a mistake, surprise at a right gate; at the end he gives the balloons back (sorry) or flies away
       const bob = Math.sin(time * 9) * 4 * sc;
       let pic = Math.floor(time * 5) & 1 ? art.items.run1 : art.items.run2;
-      // when he is caught he stands near her: about one and two fifths of the squishy high (his picture has the balloons in it); far away he is by the distance
-      const hh = caught && r.phase !== 'run' ? this.H * 0.18 * 1.4 : 420 * sc;
+      // when he is caught he stands near her: about one and a fifth of the squishy high (his picture has the balloons in it); far away he is by the distance
+      const hh = caught && r.phase !== 'run' ? this.H * 0.18 * 1.2 : 420 * sc;
       let h = hh;
       let dy = bob;
       let dx = 0;

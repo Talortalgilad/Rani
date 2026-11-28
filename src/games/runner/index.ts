@@ -12,13 +12,15 @@ import { DEFAULT_TUNING, SLIDERS, cleanTuning, type Tuning } from './tuning';
 
 /** how far a finger goes before it is a swipe (px), and how still a tap is */
 const SWIPE = 24;
-/** a tap: the finger stays within 22 px (a swipe begins at 24) and is up within a second; before, 14 px and 0.45 s: a press that was a little long or a finger that slid a little did nothing */
+/**
+ * A touch that is lifted without a real movement (within 22 px; a swipe begins at 24) is a jump, however long it was held (a child of seven sometimes presses long).
+ * (A jump at the moment of the touch was tried and left out: a finger that rests a moment before a swipe made a jump and a lane change, in 30 of 30 such swipes.)
+ */
 const TAP_MOVE = 22;
-const TAP_MS = 1000;
 
 const generator = createGenerator();
 
-export interface Gesture { kind: 'move' | 'jump'; dir?: -1 | 1; via: 'swipe' | 'tap' | 'swipe-up' | 'key' }
+export interface Gesture { kind: 'move' | 'jump'; dir?: -1 | 1; via: 'swipe' | 'tap' | 'swipe-up' | 'key'; /** when (for the tests) */ t?: number }
 
 function exerciseHtml(q: Question): string {
   const v = q.visual;
@@ -47,6 +49,10 @@ class Chase {
   private stableT = 0;
   /** the picture went up to 1.25x in this run (once) */
   private raised = false;
+  /** the quality that this device holds, saved: 'low' (it went back, or never started: never tries to go up), 'high' (it held 1.25x), or not yet known */
+  private quality: 'low' | 'high' | '' = '';
+  /** after the rise: the time and the frames of the second that is being watched, and how long the watch lasts */
+  private watch = { t: 0, n: 0, total: 0 };
   private state: 'ready' | 'count' | 'run' | 'end' = 'ready';
   /** the pictures are loaded and decoded: only then the button of the start works */
   private ready = false;
@@ -79,7 +85,7 @@ class Chase {
   gestures: Gesture[] = [];
   frames: number[] = [];
   brain: ((r: Run, dt: number) => void) | null = null;
-  private finger: { id: number; x: number; y: number; t: number; fired: boolean } | null = null;
+  private finger: { id: number; x: number; y: number; t: number; fired: boolean; jumped: boolean; timer: number; lx: number; ly: number } | null = null;
   private cleanups: (() => void)[] = [];
 
   constructor(private c: GameContext) {
@@ -87,6 +93,8 @@ class Chase {
     const lr = c.load<{ jump?: boolean; move?: boolean } | null>('learned', null);
     this.learned = { jump: lr?.jump !== false, move: lr?.move !== false };
     this.runs = Math.max(0, Number(c.load<number>('runs', 0)) || 0);
+    const q = c.load<string>('quality', '');
+    this.quality = q === 'low' || q === 'high' ? q : '';
     this.g = this.canvas.getContext('2d', { alpha: false })!;
     this.painter = new Painter(this.g, makeSprites());
     this.run = this.newRun();
@@ -177,28 +185,36 @@ class Chase {
     const free = (e: Event): boolean => !(e.target as HTMLElement).closest('button, .rn-panel, .rn-overlay');
     on('pointerdown', (e) => {
       if (!free(e) || this.finger) return;
-      this.finger = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), fired: false };
+      const f = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), fired: false, jumped: false, timer: 0, lx: e.clientX, ly: e.clientY };
+      this.finger = f;
     });
     on('pointermove', (e) => {
       const f = this.finger;
-      if (!f || f.id !== e.pointerId || f.fired) return;
+      if (!f || f.id !== e.pointerId) return;
+      f.lx = e.clientX;
+      f.ly = e.clientY;
+      if (f.fired) return;
       const dx = e.clientX - f.x;
       const dy = e.clientY - f.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE) return;
       f.fired = true;
       if (Math.abs(dx) >= Math.abs(dy)) this.act({ kind: 'move', dir: dx > 0 ? 1 : -1, via: 'swipe' });
-      else if (dy < 0) this.act({ kind: 'jump', via: 'swipe-up' });
+      else if (dy < 0 && !f.jumped) this.act({ kind: 'jump', via: 'swipe-up' });
     });
     const end = (e: PointerEvent): void => {
       const f = this.finger;
       if (!f || f.id !== e.pointerId) return;
       this.finger = null;
-      if (f.fired) return;
+      window.clearTimeout(f.timer);
+      if (f.fired || f.jumped) return;
       const moved = Math.hypot(e.clientX - f.x, e.clientY - f.y);
-      if (moved <= TAP_MOVE && performance.now() - f.t <= TAP_MS) this.act({ kind: 'jump', via: 'tap' });
+      if (moved <= TAP_MOVE) this.act({ kind: 'jump', via: 'tap' });
     };
     on('pointerup', end);
-    on('pointercancel', () => (this.finger = null));
+    on('pointercancel', () => {
+      if (this.finger) window.clearTimeout(this.finger.timer);
+      this.finger = null;
+    });
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'ArrowLeft') this.act({ kind: 'move', dir: -1, via: 'key' });
       else if (e.key === 'ArrowRight') this.act({ kind: 'move', dir: 1, via: 'key' });
@@ -209,7 +225,7 @@ class Chase {
   }
 
   private act(gst: Gesture): void {
-    this.gestures.push(gst);
+    this.gestures.push({ ...gst, t: performance.now() });
     if (this.state !== 'run' || this.paused) return;
     // a tap in the end goes straight to the results
     if (this.run.phase === 'finish') {
@@ -336,7 +352,7 @@ class Chase {
   private size(): void {
     const rect = this.root.getBoundingClientRect();
     // the sharpness starts at 1x and goes up, once, to 1.25x after two steady seconds above 55 frames a second (see `adapt`): it never starts high and comes down
-    if (!this.dprSet) this.dpr = 1;
+    if (!this.dprSet) this.dpr = this.quality === 'high' ? Math.min(window.devicePixelRatio || 1, 1.25) : 1;
     this.W = Math.max(1, Math.round(rect.width));
     this.H = Math.max(1, Math.round(rect.height));
     this.canvas.width = Math.round(this.W * this.dpr);
@@ -404,11 +420,31 @@ class Chase {
     else this.stableT += dt;
     const target = Math.min(window.devicePixelRatio || 1, 1.25);
     const busy = r.jt >= 0 || !!(r.nextGate && r.nextGate.prepared) || r.phase !== 'run';
-    if (!this.raised && this.stableT >= 2 && this.dpr < target && !busy) {
+    if (!this.raised && this.quality === '' && this.stableT >= 2 && this.dpr < target && !busy) {
       this.raised = true;
       this.dprSet = true;
       this.dpr = target;
+      this.watch = { t: 0, n: 0, total: 0 };
       this.size();
+    } else if (this.raised && this.dpr > 1 && this.quality === '') {
+      // the rise is watched for four seconds, a second at a time: below 40 frames a second in one of them, and it goes back to 1x for good (saved for this device)
+      this.watch.t += dt;
+      this.watch.n++;
+      this.watch.total += dt;
+      if (this.watch.t >= 1) {
+        const fps = this.watch.n / this.watch.t;
+        if (fps < 40) {
+          this.dpr = 1;
+          this.quality = 'low';
+          this.c.save('quality', 'low');
+          this.size();
+        } else if (this.watch.total >= 4) {
+          this.quality = 'high';
+          this.c.save('quality', 'high');
+        }
+        this.watch.t = 0;
+        this.watch.n = 0;
+      }
     }
   }
 
@@ -506,7 +542,7 @@ class Chase {
     this.root.remove();
   }
   /** for the browser tests */
-  get api(): { run: Run; tuning: Tuning; gestures: Gesture[]; fps(): number; worst(): number; begin(): void; again(): void; setBrain(f: ((r: Run, dt: number) => void) | null): void; act(g: Gesture): void; ready(): boolean; state(): string; gates: number; drawMs(): number; useShape(id: string): Promise<void>; learned(j: boolean, m: boolean): void; first(): { t: number[]; from: number }; particles(q: number): void; scale(): number } {
+  get api(): { run: Run; tuning: Tuning; gestures: Gesture[]; fps(): number; worst(): number; begin(): void; again(): void; setBrain(f: ((r: Run, dt: number) => void) | null): void; act(g: Gesture): void; ready(): boolean; state(): string; gates: number; drawMs(): number; useShape(id: string, colors?: [number, number, number][]): Promise<void>; learned(j: boolean, m: boolean): void; first(): { t: number[]; from: number }; particles(q: number): void; scale(): number } {
     const self = this;
     return {
       get run() { return self.run; },
@@ -527,10 +563,10 @@ class Chase {
       act: (g) => self.act(g),
       ready: () => self.ready,
       drawMs: () => self.drawMsAvg,
-      useShape: async (id) => {
+      useShape: async (id, colors) => {
         const { newSquishy } = await import('../squishy/save');
         const { originalColors } = await import('../squishy/shapes');
-        const p = await drawRunner({ ...newSquishy(id), colors: originalColors(id) }, [], Math.min(window.devicePixelRatio || 1, 2));
+        const p = await drawRunner({ ...newSquishy(id), colors: colors ?? originalColors(id) }, [], Math.min(window.devicePixelRatio || 1, 2));
         self.painter.sp.back = p.back;
         self.painter.sp.front = p.front;
         self.painter.setFoot(p.foot.rgb, p.foot.lx);
