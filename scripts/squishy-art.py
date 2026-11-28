@@ -436,6 +436,18 @@ def rim():
 BACK_PARTS = {'cat': [1, 2, 3], 'dog': [1, 2, 4], 'rabbit': [1, 4], 'fish': [1, 2, 3, 4], 'bird': [1, 3, 4], 'lion': [1, 2, 4], 'monkey': [1, 4], 'elephant': [1, 4], 'giraffe': [1, 2, 3]}
 
 
+# seeds set by hand (x, y of the 512 picture of the back, like the OVERRIDE of the front) where the colours alone mix two parts: the part -> a few points in it, in the light and in the shade.
+# Every pixel of the inside takes the part of the nearest seed colour, so each part is one clean area.
+BACK_SEEDS = {
+    # the fish: the orange sphere (1), the yellow middle (2), the teal fins (3), the red tail (4)
+    'fish': {1: [(100, 200), (190, 180), (205, 205), (120, 120), (75, 270), (60, 330), (230, 435), (170, 300), (90, 150)], 2: [(300, 250), (280, 330), (335, 200), (310, 380), (250, 300), (70, 390)],
+             3: [(250, 70), (300, 110), (110, 290), (118, 255), (160, 420), (150, 445), (420, 180), (385, 432)], 4: [(400, 260), (420, 350), (440, 400), (385, 235), (445, 225)]},
+    # the dog: the brown body and head (1), the two ears whole (2), the red tail (4)
+    'dog': {1: [(250, 200), (250, 330), (150, 350), (330, 330), (250, 100), (260, 430), (200, 150), (300, 150)], 2: [(130, 150), (120, 200), (150, 100), (160, 230), (140, 125), (370, 120), (400, 170), (410, 195), (330, 70)],
+            4: [(345, 380), (330, 430), (332, 445)]},
+}
+
+
 def back():
     """the sheet of the animals from behind: the same cut as the front"""
     sh = DATA.get('backs')
@@ -468,9 +480,19 @@ def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps
         lab = rgb2lab(rgba[:, :, :3].astype(float) / 255)
         inner = ndi.binary_erosion(a > 200, iterations=3)
         allowed = BACK_PARTS.get(name, list(range(1, len(m['colors']) + 1)))
-        ref = rgb2lab(np.array([m['colors'][i - 1] for i in allowed], dtype=float)[None] / 255)[0] * np.array([lw, 1, 1])
         f = np.dstack([lab[:, :, 0] * lw, lab[:, :, 1], lab[:, :, 2]])
-        full = np.array(allowed)[np.argmin(((f.reshape(-1, 1, 3) - ref[None]) ** 2).sum(-1), axis=1)].reshape(a.shape)
+        if name in BACK_SEEDS:
+            # by hand: one colour per seed (the median of a small patch), every pixel to the part of the nearest seed
+            sc, sl = [], []
+            for part, pts in BACK_SEEDS[name].items():
+                for (x, y) in pts:
+                    sc.append(np.median(f[max(0, y - 2):y + 3, max(0, x - 2):x + 3].reshape(-1, 3), axis=0))
+                    sl.append(part)
+            sc, sl = np.array(sc), np.array(sl)
+            full = sl[np.argmin(((f.reshape(-1, 1, 3) - sc[None]) ** 2).sum(-1), axis=1)].reshape(a.shape)
+        else:
+            ref = rgb2lab(np.array([m['colors'][i - 1] for i in allowed], dtype=float)[None] / 255)[0] * np.array([lw, 1, 1])
+            full = np.array(allowed)[np.argmin(((f.reshape(-1, 1, 3) - ref[None]) ** 2).sum(-1), axis=1)].reshape(a.shape)
         full[~inner] = 0
         n = len(m['colors'])
         # smoothing of the borders and the loose specks (not `refine`: it renumbers the parts, and here the numbers are those of the front)
