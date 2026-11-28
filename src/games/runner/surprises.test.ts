@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGenerator, type Question } from '../../math/generator';
-import { BALLOON_STARS, CLEAR_T, GIANT_AFTER, GIANT_TIME, LIGHT, LIGHT_CALM, LIGHT_TIME, PACE_MAX, PACE_MIN, PACE_START, SLOW_T, createRun, grant, move, nextPace, step, type Run, type RunEvent } from './engine';
+import { NEEDED, BALLOON_STARS, CLEAR_T, GIANT_AFTER, GIANT_TIME, LIGHT, LIGHT_CALM, LIGHT_TIME, PACE_MAX, PACE_MIN, PACE_START, SLOW_T, createRun, grant, move, nextPace, step, type Run, type RunEvent } from './engine';
 import { DEFAULT_TUNING } from './tuning';
 
 const seeded = (s: number) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -220,5 +220,63 @@ describe('the rules stay', () => {
         expect(r.stars).toBeGreaterThanOrEqual(0);
       }
     }
+  });
+});
+
+describe('the count of the gates', () => {
+  /** a player who changes lane all the time (so that she meets the balloons, the bonuses and the giant on her way too) */
+  const wander = (right: boolean | null) => {
+    let n = 0;
+    let lane = 0;
+    return (r: Run): void => {
+      if (++n % 40 === 0) lane = ((lane + 2) % 3) - 1;
+      brain(right, lane)(r);
+    };
+  };
+  it('the right gates are never more than the gates of the run, the two numbers are what happened (gate by gate), and Shovi is caught by the right count', () => {
+    for (let seed = 1; seed <= 90; seed++) {
+      for (const b of [brain(true, 0), brain(false, null), brain(null, null), wander(true), wander(false)]) {
+        const r = make(seed, 0.7 + (seed % 7) * 0.1);
+        let okEvents = 0;
+        let badEvents = 0;
+        let drops = 0;
+        let balloons = 0;
+        let giants = 0;
+        const done: number[] = [];
+        play(r, b, (e, rr) => {
+          if (e.t === 'gate') {
+            e.ok ? okEvents++ : badEvents++;
+            // one event for each gate, in the order of the gates
+            done.push(rr.gates.filter((g) => g.resolved).length);
+          }
+          if (e.t === 'drop') drops++;
+          if (e.t === 'balloon') balloons++;
+          if (e.t === 'giant' && e.on) giants++;
+        });
+        const n = r.gates.length;
+        expect(r.correct).toBeLessThanOrEqual(n);
+        expect(r.wrong).toBeLessThanOrEqual(n);
+        // every gate was crossed once, and is counted as right or as wrong, never both and never twice
+        expect(r.correct + r.wrong).toBe(n);
+        expect(r.gatesDone).toBe(n);
+        expect(done).toEqual(Array.from({ length: n }, (_, i) => i + 1));
+        expect(okEvents).toBe(r.correct);
+        expect(badEvents).toBe(r.wrong);
+        expect(r.gates.filter((g) => g.ok).length).toBe(r.correct);
+        expect(r.gates.every((g) => g.resolved)).toBe(true);
+        // the balloons, the bonuses and the giant are not gates: they add stars, never a right gate
+        expect(balloons).toBe(r.balloonsGot);
+        expect(giants).toBeLessThanOrEqual(Math.floor(r.correct / 3));
+        // Shovi is caught by the right gates, and only by them (and the bundle goes back only then)
+        expect(r.caught).toBe(r.correct >= NEEDED);
+        expect(r.bundles).toBe(r.correct >= NEEDED ? 1 : 0);
+      }
+    }
+  });
+  it('the exercise that comes back after a mistake is not another gate: a run of four gates has four, however many mistakes', () => {
+    const r = make(11);
+    play(r, brain(false, null));
+    expect([r.gates.length, r.correct + r.wrong]).toEqual([4, 4]);
+    expect(r.correct).toBe(0);
   });
 });

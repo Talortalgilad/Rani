@@ -378,6 +378,12 @@ class Chase {
     if (s === 'run') this.runFrom = performance.now();
     const o = this.overlay;
     o.hidden = s === 'run' || s === 'count';
+    // no message stays over a screen (the end, the choice)
+    if (s === 'end' || s === 'ready') {
+      this.texts.length = 0;
+      this.msgEl?.classList.remove('on');
+      this.textUntil = 0;
+    }
     if (s === 'ready') this.pickScreen();
     else if (s === 'end') {
       const r = this.run;
@@ -714,7 +720,8 @@ class Chase {
 
   /** a line of the list: its text on the screen (the one after another, never two at once) and, when it has a recording, its voice (through the one voice: a clip at a time) */
   private line(id: string, prio: Prio = 'banner', show = true): void {
-    if (show) {
+    // a message never shows while the bubble of the exercise is on (the two are in the same place)
+    if (show && !this.exerciseOn()) {
       const t = textOf(id);
       if (t) {
         this.texts.push(t);
@@ -723,15 +730,24 @@ class Chase {
     }
     void sayLine(id, prio);
   }
+  /** the bubble of the exercise is on (the gate is in view and not crossed yet): the same test as the one that shows it, on the run as it is now */
+  private exerciseOn(): boolean {
+    const r = this.run;
+    const g = r.nextGate;
+    return !!g && g.prepared && !!r.ex && r.phase === 'run';
+  }
+  /** the message is a white bubble under the counter of the stars, 2 seconds; with the exercise on the screen there is no message (and one that is on goes) */
   private nextText(now: number): void {
+    if (this.exerciseOn()) {
+      this.texts.length = 0;
+      this.msgEl.classList.remove('on');
+      this.textUntil = 0;
+      return;
+    }
+    if (this.msgEl.classList.contains('on') && now >= this.textUntil - 150) this.msgEl.classList.remove('on');
     if (!this.texts.length || now < this.textUntil) return;
-    const t = this.texts.shift()!;
-    this.msgEl.textContent = t;
-    const ms = Math.min(3200, 1300 + t.length * 45);
-    this.textUntil = now + ms;
-    this.msgEl.style.animationDuration = `${ms}ms`;
-    this.msgEl.classList.remove('on');
-    void this.msgEl.offsetWidth;
+    this.msgEl.textContent = this.texts.shift()!;
+    this.textUntil = now + 2150;
     this.msgEl.classList.add('on');
   }
 

@@ -41,7 +41,6 @@ const shelf = [
     while (Date.now() - t0 < dur) await snap();
     if (what === 'giant') { await p.evaluate(() => { __runner.run.giantT = 0.01; }); const t2 = Date.now(); while (Date.now() - t2 < 1500) await snap(); }
   } else if (what === 'end') {
-    await p.evaluate(() => { __runner.run.correct = 3; });
     await p.waitForFunction(() => __runner.state() === 'end', null, { timeout: 200000, polling: 200 }); await p.waitForTimeout(500); await p.screenshot({ path: prefix + '.png' });
   }
   if (frames.length) { const dir = prefix + '-frames'; fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); frames.forEach((f, i) => fs.writeFileSync(`${dir}/f${String(i).padStart(4, '0')}.jpg`, f.buf)); fs.writeFileSync(dir + '/times.json', JSON.stringify(frames.map((f) => f.ms))); }

@@ -26,6 +26,7 @@ import { lessonsByUnit, progressFromEnglish } from './unlocks';
 import { LESSONS } from '../../games/english/tutor/lessons';
 import { NEST, plots } from './layout';
 import { takeParadeRequest } from './testTools';
+import { placeSign, type Box } from './signs';
 import { flatPicture, mineOf, mineResident, readMine, toyHolders, workshopState, type MineData } from './mine';
 
 const OLD_KEY = 'rani-lobby-old';
@@ -328,6 +329,8 @@ export function renderHomeCarnival(root: HTMLElement): () => void {
       label.className = 'cv-label';
       let hideTimer = 0;
       const signs: HTMLElement[] = [];
+      let buttonBoxes: Box[] = [];
+      let buttonsAt = -1000;
       let talks: Talks | null = null;
       let hearts = save.hearts;
       const l = await mod.startCarnival({
@@ -397,13 +400,27 @@ export function renderHomeCarnival(root: HTMLElement): () => void {
               signs.push(el);
             });
           }
+          // the buttons of the screen (the hammer, the school, the home button...): a sign is never put behind one (the markers of the plots and the bar of the games are not in the way)
+          const now = performance.now();
+          if (now - buttonsAt > 400) {
+            buttonsAt = now;
+            buttonBoxes = [...document.querySelectorAll<HTMLElement>('button')]
+              .filter((e) => !e.closest('.cvw-slot, .cv-game, .cv-strip') && getComputedStyle(e).visibility !== 'hidden')
+              .map((e) => e.getBoundingClientRect())
+              .filter((r) => r.width > 0 && r.height > 0 && r.bottom > 100 && r.top < window.innerHeight - 100)
+              .map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }));
+          }
+          // the signs that are already placed are in the way of the next ones too (two signs are never one over the other)
+          const taken: Box[] = [...buttonBoxes];
           list.forEach((p, i) => {
             const el = signs[i];
             if (!el) return;
-            const hw = (el.offsetWidth || 90) / 2;
-            const inside = !p.behind && p.x - hw >= 0 && p.x + hw <= window.innerWidth && p.y >= 120 && p.y <= window.innerHeight - 104;
-            el.style.visibility = inside ? 'visible' : 'hidden';
-            if (inside) el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
+            const sw = el.offsetWidth || 90;
+            const sh = el.offsetHeight || 24;
+            const at = p.behind ? null : placeSign(p.x, p.y, sw, sh, { w: window.innerWidth, h: window.innerHeight, top: 120, bottom: 104 }, taken);
+            el.style.visibility = at ? 'visible' : 'hidden';
+            if (at) taken.push({ left: at.x - sw / 2, right: at.x + sw / 2, top: at.y - sh, bottom: at.y });
+            if (at) el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
           });
         },
         onLabelMove: (p) => {
