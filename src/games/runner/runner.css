@@ -61,3 +61,9 @@
 .rn-who span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rn-who.on { border-color: #ff7aa8; background: #fff0f6; box-shadow: 0 0 0 3px rgba(255, 122, 168, .35); }
 .rn-bundles { color: #b0306a; }
+
+/* "make your own squishy": the bowl of the workshop with a plus */
+.rn-make { position: relative; border: 3px dashed #c9a4e8; background: #faf4ff; box-shadow: none; }
+.rn-make img { width: 56px; height: 56px; }
+.rn-make i { position: absolute; top: 4px; inset-inline-start: 6px; width: 24px; height: 24px; border-radius: 50%; background: #ff7aa8; color: #fff; font-style: normal; font-weight: 800; font-size: 20px; line-height: 23px; text-align: center; }
+.rn-make span { white-space: normal; font-size: 12px; line-height: 1.15; }

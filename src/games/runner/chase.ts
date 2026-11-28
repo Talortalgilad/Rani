@@ -7,7 +7,7 @@ import type { GameContext } from '../types';
 import { loadArt, trimmed, WORLDS } from './art';
 import { drawRunner } from './character';
 import { createRun, gateCount, GIANT_TIME, grant, jump, move, nextPace, PACE_MAX, PACE_MIN, PACE_START, skipFinish, step, type Run } from './engine';
-import { accessoriesOf, bundlesText, chooseRunner, residentPictures, shelfOf } from './pick';
+import { accessoriesOf, bundlesText, chooseRunner, madeSince, READY_ID, residentPictures, shelfOf, whoCards } from './pick';
 import { sayLine, hush, textOf } from './voice';
 import type { SquishyData } from '../squishy/save';
 import type { Prio } from '../../lobby/carnival/voice';
@@ -74,6 +74,11 @@ class Chase {
   private loadTok = 0;
   /** the ⚙️ panel is for the parents' door (and ?runner) only */
   private lab = false;
+  /** the screen of the choice: shown when there are squishies on the shelf; with an empty shelf only at the very first entry (saved), and after that through "who runs?" at the end of a run */
+  private wantPicker = false;
+  private forcePicker = false;
+  /** the cards that are on the screen of the choice (the shelf, or the ready cat) */
+  private cards: SquishyData[] = [];
   /** the first run of this visit says the opening; the lines of the run that wait to be shown as text */
   private firstRun = true;
   private texts: string[] = [];
@@ -168,7 +173,19 @@ class Chase {
     } catch {
       this.shelf = [];
     }
+    // she comes back from making a squishy of her own: it is the one that is lit (if she made none, nothing changes)
+    const before = this.c.load<string[] | null>('making', null);
+    if (before) {
+      this.c.save('making', null);
+      const made = madeSince(Array.isArray(before) ? before : null, this.shelf);
+      if (made) {
+        this.pickedId = made.id;
+        this.c.save('pick', made.id);
+        this.wantPicker = true;
+      }
+    }
     this.pick = chooseRunner(this.shelf, this.pickedId);
+    this.wantPicker = this.wantPicker || this.shelf.length > 0 || !this.c.load<boolean>('pickSeen', false);
     this.acc = this.pick.onShelf ? await accessoriesOf(this.pick.d) : [];
     if (this.dead) return;
     // the screen of the choice (with the squishies of the shelf) is made now that they are known
@@ -388,11 +405,11 @@ class Chase {
     else if (s === 'end') {
       const r = this.run;
       const n = r.gates.length;
-      const sq = this.shelf.length > 1 ? '<button type="button" class="rn-btn alt" data-who>מי רץ?</button>' : '';
+      const sq = '<button type="button" class="rn-btn alt" data-who>מי רץ?</button>';
       o.innerHTML = `<div class="rn-card"><h2>${r.caught ? 'תפסת את שובי! 🎈' : 'שובי ברח הפעם'}</h2><p>⭐ ${r.stars}</p><p>שערים נכונים: ${r.correct} מתוך ${n}</p>${this.bundles > 0 ? `<p class="rn-bundles">🎈 ${bundlesText(this.bundles)}</p>` : ''}<div class="rn-row"><button type="button" class="rn-btn" data-again>עוד ריצה</button>${sq}<button type="button" class="rn-btn alt" data-back>חזרה</button></div></div>`;
       // another run does not go through the gate again
       o.querySelector('[data-again]')!.addEventListener('click', () => this.again());
-      o.querySelector('[data-who]')?.addEventListener('click', () => this.show('ready'));
+      o.querySelector('[data-who]')?.addEventListener('click', () => ((this.forcePicker = true), this.show('ready')));
       o.querySelector('[data-back]')!.addEventListener('click', () => this.exit());
     }
   }
@@ -400,15 +417,19 @@ class Chase {
   /** "Who runs today?": the squishies of the shelf (the last choice is lit), and the start button; with an empty shelf, the ready cat runs and there is only the start */
   private pickScreen(): void {
     const o = this.overlay;
+    const showPicker = this.wantPicker || this.forcePicker;
     const card = document.createElement('div');
-    card.className = 'rn-card' + (this.pick.onShelf ? ' rn-pick' : '');
+    card.className = 'rn-card' + (showPicker ? ' rn-pick' : '');
     const h = document.createElement('h2');
-    h.textContent = this.pick.onShelf ? textOf('rn_pick') : 'מרדף הבלונים';
+    h.textContent = showPicker ? textOf('rn_pick') : 'מרדף הבלונים';
     card.appendChild(h);
-    if (this.pick.onShelf) {
+    if (showPicker) {
+      const { who, make } = whoCards(this.shelf);
+      this.cards = who;
+      if (!this.c.load<boolean>('pickSeen', false)) this.c.save('pickSeen', true);
       const row = document.createElement('div');
       row.className = 'rn-shelf';
-      for (const d of this.shelf) {
+      for (const d of who) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'rn-who' + (d.id === this.pick.d.id ? ' on' : '');
@@ -422,8 +443,28 @@ class Chase {
         row.appendChild(b);
         void import('../../lobby/carnival/mine').then((m) => m.flatPicture(d, 160)).then((u) => (im.src = u)).catch(() => undefined);
       }
+      if (make) {
+        // "make your own": the bowl of the workshop with a plus; it opens the workshop in free creation (through the gate, like any other game), and brings her back here
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'rn-who rn-make';
+        b.dataset.make = '1';
+        const im = document.createElement('img');
+        im.alt = '';
+        im.draggable = false;
+        im.src = `${import.meta.env.BASE_URL}squishy/props/bowl.webp`;
+        const plus = document.createElement('i');
+        plus.textContent = '+';
+        plus.setAttribute('aria-hidden', 'true');
+        const nm = document.createElement('span');
+        nm.textContent = 'הכיני סקווישי משלך';
+        b.append(plus, im, nm);
+        row.appendChild(b);
+      }
       row.addEventListener('click', (e) => {
-        const b = (e.target as HTMLElement).closest<HTMLElement>('.rn-who');
+        const t = e.target as HTMLElement;
+        if (t.closest('.rn-make')) return this.makeOwn();
+        const b = t.closest<HTMLElement>('.rn-who');
         if (b?.dataset.id) this.choose(b.dataset.id);
       });
       card.appendChild(row);
@@ -449,11 +490,17 @@ class Chase {
     o.replaceChildren(card);
   }
 
+  /** "make your own squishy": the shelf as it is now is remembered (to light the new one when she is back), and the workshop opens in free creation through the usual way between games */
+  private makeOwn(): void {
+    this.c.save('making', this.shelf.map((d) => d.id));
+    this.c.openGame?.('squishy', { mode: 'free' });
+  }
+
   /** a squishy of the shelf is chosen: it is saved, and drawn anew (the button waits for it) */
   private choose(id: string): void {
-    const d = this.shelf.find((x) => x.id === id);
+    const d = this.cards.find((x) => x.id === id);
     if (!d || d.id === this.pick.d.id) return;
-    this.pick = { d, onShelf: true };
+    this.pick = { d, onShelf: id !== READY_ID };
     this.pickedId = id;
     this.c.save('pick', id);
     this.ready = false;
@@ -462,7 +509,7 @@ class Chase {
     if (go) go.disabled = true;
     this.overlay.querySelector('.rn-load')?.removeAttribute('hidden');
     const tok = this.loadTok + 1;
-    void accessoriesOf(d)
+    void (id === READY_ID ? Promise.resolve([] as string[]) : accessoriesOf(d))
       .then((a) => {
         if (this.pick.d.id === id) this.acc = a;
         return this.pick.d.id === id ? this.loadRunner() : undefined;
@@ -482,7 +529,7 @@ class Chase {
     if (b) b.disabled = false;
     this.overlay.querySelector<HTMLElement>('.rn-load')?.setAttribute('hidden', '');
     // "who runs today?": said once, when the screen of the choice is there (the squishies of the shelf)
-    if (this.pick.onShelf && this.state === 'ready' && !this.pickSaid) {
+    if ((this.wantPicker || this.forcePicker) && this.state === 'ready' && !this.pickSaid) {
       this.pickSaid = true;
       void sayLine('rn_pick', 'entry');
     }
@@ -491,6 +538,9 @@ class Chase {
 
   private begin(): void {
     if (!this.ready) return;
+    // with an empty shelf the screen of the choice is not shown again in this visit (it comes back through "who runs?" at the end of a run)
+    if (!this.shelf.length) this.wantPicker = false;
+    this.forcePicker = false;
     this.show('count');
     // the first run of the visit: the opening (and then the count), the others: "Ready, set, go!"
     if (this.firstRun) {

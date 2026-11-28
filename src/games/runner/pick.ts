@@ -3,7 +3,7 @@
  * the ready-made cat. The last choice is saved. Also the friends who cheer at the side of the road: the residents of the carnival and squishies of the shelf (decoration only).
  */
 import { getState } from '../../storage';
-import { loadStore, type SquishyData } from '../squishy/save';
+import { loadStore, MAX_SHELF, type SquishyData } from '../squishy/save';
 import { readyRunner } from './character';
 
 /** the saved squishies of the workshop, cleaned (the newest last) */
@@ -17,7 +17,21 @@ export function chooseRunner(shelf: SquishyData[], savedId: string | null): { d:
   const kept = savedId ? shelf.find((s) => s.id === savedId) : undefined;
   if (kept) return { d: kept, onShelf: true };
   if (shelf.length) return { d: shelf[shelf.length - 1], onShelf: true };
-  return { d: readyRunner(), onShelf: false };
+  return { d: readyCat(), onShelf: false };
+}
+
+/** the ready-made cat has an id of its own (so that it can be a card, and a choice that is saved) */
+export const READY_ID = 'ready-cat';
+export const readyCat = (): SquishyData => ({ ...readyRunner(), id: READY_ID });
+/** the cards of "who runs today": the shelf (the ready cat when it is empty), and at the end "make your own" while the shelf is not full */
+export function whoCards(shelf: SquishyData[]): { who: SquishyData[]; make: boolean } {
+  return { who: shelf.length ? shelf : [readyCat()], make: shelf.length < MAX_SHELF };
+}
+/** when she comes back from making a squishy: the newest one that was not on the shelf before (null when she made none) */
+export function madeSince(before: string[] | null, shelf: SquishyData[]): SquishyData | null {
+  if (!before) return null;
+  const fresh = shelf.filter((d) => !before.includes(d.id));
+  return fresh.length ? fresh[fresh.length - 1] : null;
 }
 
 /** what he wears in the carnival (the same list, from the save of the carnival); nothing for the ready cat */

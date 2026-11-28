@@ -19,6 +19,7 @@ import { games } from './games/registry';
 import { sound, unlockAudio } from './sound';
 import { allowParent, clearPass, consumeParent, grantPass, hasFreshSession, startRound } from './access';
 import { gameStore, getState, update } from './storage';
+import { clearHandoff, setHandoff, takeHandoff } from './games/handoff';
 import type { GameModule } from './games/types';
 
 initInstall(); // before anything else: the browser sends its install offer early
@@ -44,6 +45,8 @@ function mountGame(gameId: string, own?: GameModule): void {
     if (!hasFreshSession(gameId)) return go({ name: 'gate', gameId }, { replace: true });
     resuming = true;
   }
+  // another game sent her here for a moment: she goes back to it when this one ends (without a second gate: she passed one on the way out)
+  const hand = own ? null : takeHandoff(game.id);
   app.innerHTML = '';
   const container = document.createElement('div');
   container.className = 'screen game';
@@ -53,7 +56,18 @@ function mountGame(gameId: string, own?: GameModule): void {
   game.mount({
     container,
     resuming,
-    onExit: () => go({ name: 'home' }),
+    ...(hand ? { handoff: { mode: hand.mode, from: hand.from } } : {}),
+    openGame: (to, opts) => {
+      setHandoff({ from: game.id, to, mode: opts?.mode ?? 'free' });
+      go({ name: 'gate', gameId: to });
+    },
+    onExit: () => {
+      if (hand) {
+        grantPass(hand.from);
+        return go({ name: 'game', gameId: hand.from });
+      }
+      go({ name: 'home' });
+    },
     onRoundEnd: (r) => {
       if (r.stars > 0) update((s) => (s.stars += r.stars));
       if (own) return;
@@ -102,6 +116,7 @@ onRoute((route: Route) => {
   switch (route.name) {
     case 'home':
       clearPass();
+      clearHandoff();
       cleanup = renderHomeAuto(app);
       break;
     case 'gate':

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newSquishy } from '../squishy/save';
 import { games } from '../registry';
-import { bundlesText, chooseRunner } from './pick';
+import { bundlesText, chooseRunner, madeSince, READY_ID, whoCards } from './pick';
 
 describe('who runs', () => {
   const a = { ...newSquishy('cat'), id: 'a' };
@@ -23,5 +23,23 @@ describe('who runs', () => {
     expect(g.title).toBe('מרדף הבלונים');
     expect(g.lobbyIsland).toBeTypeOf('function');
     expect(g.noGate).toBeFalsy();
+  });
+  it('the screen of the choice: the shelf (the ready cat when it is empty), and "make your own" at the end while the shelf is not full', () => {
+    const none = whoCards([]);
+    expect([none.who.map((d) => d.id), none.make]).toEqual([[READY_ID], true]);
+    expect(none.who[0].shape).toBe('cat');
+    const some = whoCards([a, b]);
+    expect([some.who.map((d) => d.id), some.make]).toEqual([['a', 'b'], true]);
+    const full = whoCards(Array.from({ length: 60 }, (_, i) => ({ ...a, id: `x${i}` })));
+    expect([full.who.length, full.make]).toEqual([60, false]);
+    // the ready cat is the one that runs when the shelf is empty, and its id is steady
+    expect(chooseRunner([], null).d.id).toBe(READY_ID);
+    expect(chooseRunner([], READY_ID).d.id).toBe(READY_ID);
+  });
+  it('back from making one: the new squishy is the one that is lit; if she made none, nothing changes', () => {
+    expect(madeSince(['a'], [a, b])?.id).toBe('b');
+    expect(madeSince(['a', 'b'], [a, b])).toBeNull();
+    expect(madeSince(null, [a, b])).toBeNull();
+    expect(madeSince([], [a])?.id).toBe('a');
   });
 });

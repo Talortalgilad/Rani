@@ -119,9 +119,12 @@ export function createWorkshop(ctx: GameContext): Workshop {
     if (v.flat) root.classList.remove('with-view');
     return v;
   }
+  /** she came from the chase for "make your own squishy": free creation from the first step, and X (and the end) take her back to the chase */
+  const guest = ctx.handoff?.mode === 'free';
   const leaveToMenu = (): void => {
     persist();
     killView();
+    if (guest) return ctx.onExit();
     menu();
   };
 
@@ -691,6 +694,13 @@ export function createWorkshop(ctx: GameContext): Workshop {
       view?.bounce();
       fp.innerHTML = `<div class="sqg-done"><b>${esc(d.name)}</b><span>הסקווישי מוכן! שמרנו אותו על המדף.</span></div><div class="sqg-actions"><button type="button" class="sqg-go" id="dshelf">🪵 המדף שלי</button><button type="button" class="sqg-go alt" id="dnew">עוד סקווישי</button></div>`;
       void sayHe('sq_done').then(() => sayHe('sq_to_shelf'));
+      if (guest) {
+        // from the chase: the squishy is on the shelf, and the way back is one button
+        onX = () => ctx.onExit();
+        fp.querySelector('.sqg-actions')!.innerHTML = '<button type="button" class="sqg-go" id="dback">🎈 חזרה למרדף</button>';
+        fp.querySelector('#dback')!.addEventListener('click', () => (sound.play('pop', 640), ctx.onExit()));
+        return;
+      }
       onX = menu;
       fp.querySelector('#dshelf')!.addEventListener('click', () => (sound.play('pop', 640), shelf()));
       fp.querySelector('#dnew')!.addEventListener('click', () => (sound.play('pop', 640), stepMold()));
@@ -984,6 +994,11 @@ export function createWorkshop(ctx: GameContext): Workshop {
     onX();
   });
   menu();
+  if (guest) {
+    // the free creation, straight at the first step (no draft is picked up: a new squishy)
+    store.draft = null;
+    stepMold();
+  }
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sqgame = { get store() { return store; }, get view() { return view; }, stepMold, stepSpoons, stepMix, stepPour, stepPaint, stepFace, stepSqueeze, stepFinish, shelf, menu };
   void OPEN_MOLDS;
   void STEP_ORDER;
