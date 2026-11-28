@@ -1,0 +1,24 @@
+﻿id,lang,text,file
+rn_intro,he,אוי לא! שובי העורב חטף את הבלונים של הקרנבל! בואי נתפוס אותו!,rn_intro.mp3
+rn_pick,he,מי רץ היום?,rn_pick.mp3
+rn_how_move,he,החליקי ימינה ושמאלה כדי לעבור מסלול.,rn_how_move.mp3
+rn_how_jump,he,הקישי כדי לקפוץ!,rn_how_jump.mp3
+rn_gate,he,שער חשבון! רוצי דרך התשובה הנכונה.,rn_gate.mp3
+rn_right.0,he,נכון! קדימה!,rn_right.0.mp3
+rn_right.1,he,יופי! מתקרבים!,rn_right.1.mp3
+rn_wrong,he,"לא נורא, ננסה שוב בשער הבא.",rn_wrong.mp3
+rn_bump,he,אופס! קמים וממשיכים.,rn_bump.mp3
+rn_close,he,הוא ממש קרוב!,rn_close.mp3
+rn_caught,he,תפסת אותו! הבלונים חזרו!,rn_caught.mp3
+rn_sorry,he,סליחה... רק רציתי בלון אחד.,rn_sorry.mp3
+rn_escaped,he,שובי ברח הפעם. בפעם הבאה נתפוס אותו!,rn_escaped.mp3
+rn_finish,he,כל הכבוד! הגעת לקו הסיום!,rn_finish.mp3
+rn_magnet,he,מגנט! כל הכוכבים אלייך!,rn_magnet.mp3
+rn_shield,he,מגן! עכשיו את מוגנת.,rn_shield.mp3
+rn_boost,he,ברק! רוצי מהר!,rn_boost.mp3
+rn_giant,he,ענקית! שום דבר לא עוצר אותך!,rn_giant.mp3
+rn_balloon,he,שובי הפיל בלון! תפסי אותו!,rn_balloon.mp3
+rn_go,en,"Ready, set, go!",rn_go.mp3
+rn_jump,en,Jump!,rn_jump.mp3
+rn_great,en,Great!,rn_great.mp3
+rn_did_it,en,You did it!,rn_did_it.mp3

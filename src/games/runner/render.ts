@@ -2,7 +2,7 @@
  * The picture of the chase: Canvas 2D with a made-up perspective. The road is a trapezoid, and every thing is a sprite (made once, in `makeSprites`) whose size comes from its distance.
  * Nothing is made in a frame: the lists, the sprites and the colours are all made before.
  */
-import { LOW_H, VIEW, type Gate, type Run, type RunEvent } from './engine';
+import { GIANT_SIZE, LOW_H, VIEW, type Gate, type Kind, type Run, type RunEvent } from './engine';
 import { Fx, K } from './fx';
 import { DECOR, LOW, TALL, WORLDS, type Art, type World } from './art';
 
@@ -212,7 +212,9 @@ export function makeFog(w: number, h: number): HTMLCanvasElement {
   return c;
 }
 
-interface Item { z: number; kind: 0 | 1 | 2 | 3; i: number }
+interface Item { z: number; kind: 0 | 1 | 2 | 3 | 4 | 5; i: number }
+/** an obstacle that the lightning or the giant broke through: it flies aside, turning, for 0.7 s */
+interface Flung { lane: number; z: number; kind: Kind; v: number; t: number; dir: number }
 
 export class Painter {
   readonly sp: Sprites;
@@ -246,6 +248,15 @@ export class Painter {
   /** the little arrows over the obstacles (the first ten runs) */
   marks = false;
   private seqConfetti = 0;
+  /** the obstacles that fly aside, the giant's size (a spring that overshoots and settles) and its speed, the little balloon that rises from Shovi, and the friends at the side of the road */
+  private flung: Flung[] = [];
+  private giantK = 1;
+  private giantV = 0;
+  private dropT = 0;
+  friends: HTMLCanvasElement[] = [];
+  /** the glow of the lightning and the bubble of the shield are drawn once (a gradient made in every frame costs more than a picture) */
+  private glow: HTMLCanvasElement | null = null;
+  private bubble: HTMLCanvasElement | null = null;
   private dizzy = 0;
   private landSquash = 0;
   private runPhase = 0;
@@ -295,6 +306,33 @@ export class Painter {
       if (e.ok && !reduced) this.fx.celebrate(this.W / 2, this.H * 0.46, Math.random);
     }
     else if (e.t === 'hit' && !e.shielded && !reduced) this.dizzy = 1;
+    else if (e.t === 'hit' && e.shielded && !reduced) {
+      // the bubble bursts in sparks
+      const R = hC * 0.75;
+      for (let i = this.fx.amount(16); i > 0; i--) {
+        const a = Math.random() * 6.2832;
+        this.fx.spawn(K.spark, x + Math.cos(a) * R * 0.6, yF - hC * 0.55 + Math.sin(a) * R * 0.6, Math.cos(a) * 230, Math.sin(a) * 230 - 40, 0.55, 4 + Math.random() * 4, 1);
+      }
+    } else if (e.t === 'plow') {
+      if (this.flung.length < 8) this.flung.push({ lane: e.lane, z: r.z + 0.2, kind: e.kind, v: e.v, t: 0, dir: e.lane === 0 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(e.lane) });
+    } else if (e.t === 'pickup' || e.t === 'giant') {
+      if (!reduced && (e.t === 'pickup' || e.on)) {
+        this.flash = Math.max(this.flash, 0.25);
+        for (let i = this.fx.amount(12); i > 0; i--) {
+          const a = Math.random() * 6.2832;
+          this.fx.spawn(K.spark, x, yF - hC * 0.6, Math.cos(a) * 200, Math.sin(a) * 200 - 60, 0.6, 4 + Math.random() * 4, Math.random() < 0.5 ? 1 : 0);
+        }
+      }
+    } else if (e.t === 'drop') {
+      this.dropT = 1.6;
+    } else if (e.t === 'balloon') {
+      // five stars fly to the counter, and a little confetti
+      for (let i = 0; i < 5; i++) {
+        if (reduced || !this.onArrive) this.onArrive?.(1);
+        else this.fx.spawn(K.fly, x + (i - 2) * 8, yF - hC * (0.7 + i * 0.12), 0, 0, 0.5 + i * 0.07, 30, 0, this.W / 2, 36);
+      }
+      if (!reduced) this.fx.celebrate(x, yF - hC, Math.random);
+    }
   }
 
   draw(r: Run, W: number, H: number, time: number, reduced: boolean, dt = 0, warm = false): void {
@@ -492,6 +530,23 @@ export class Painter {
       const w = (h * sprite.width) / sprite.height;
       g.drawImage(sprite, xAt(side * (2.7 + (((n * 7) % 3) * 0.3)), d) - w / 2, yAt(d) - h, w, h);
     }
+    // the friends at the side of the road: they stand, and cheer (hop and wave) when she is near; a decoration only, off the road
+    if (this.friends.length && r.phase === 'run') {
+      for (let k = 0; k * 9 - (r.z % 9) < VIEW; k++) {
+        const d = k * 9 - (r.z % 9) + 3;
+        if (d < -F * 0.5) continue;
+        const n = Math.floor((r.z + d) / 9 + 0.5);
+        const side = n % 2 === 0 ? 1 : -1;
+        const pic = this.friends[(((n * 5) % this.friends.length) + this.friends.length) % this.friends.length];
+        const sc = this.p(d);
+        const h = H * 0.18 * 0.62 * sc;
+        const w = (h * pic.width) / pic.height;
+        const near = d < 14;
+        const hopF = !reduced && near ? Math.abs(Math.sin(time * 6 + n * 1.7)) * h * 0.28 : 0;
+        const squash = !reduced && near ? 1 - 0.06 * Math.cos(time * 12 + n) : 1;
+        g.drawImage(pic, xAt(side * (2.2 + (n % 3) * 0.12), d) - w / 2, yAt(d) - h * squash - hopF, w, h * squash);
+      }
+    }
     // the edges: a pole every few units (the plain look)
     if (!art) for (let k = 0; k * 4 - (r.z % 4) < VIEW; k++) {
       const d = k * 4 - (r.z % 4);
@@ -513,7 +568,7 @@ export class Painter {
     const reduced0 = reduced;
     this.nItems = 0;
     const it = this.items;
-    const push = (z: number, kind: 0 | 1 | 2 | 3, i: number): void => {
+    const push = (z: number, kind: 0 | 1 | 2 | 3 | 4 | 5, i: number): void => {
       let o = it[this.nItems];
       if (!o) o = it[this.nItems] = { z: 0, kind: 0, i: 0 };
       o.z = z;
@@ -536,6 +591,17 @@ export class Painter {
     for (let i = 0; i < r.gates.length; i++) {
       const d = r.gates[i].z - r.z;
       if (d < VIEW && d > -F * 0.7) push(d, 3, i);
+    }
+    for (let i = 0; i < r.pickups.length; i++) {
+      const pk = r.pickups[i];
+      const d = pk.z - r.z;
+      if (d > VIEW) break;
+      if (d > -F * 0.7 && !pk.got) push(d, 4, i);
+    }
+    for (let i = 0; i < r.balloons.length; i++) {
+      const b = r.balloons[i];
+      const d = b.z - r.z;
+      if (d < VIEW && d > -F * 0.7 && !b.got) push(d, 5, i);
     }
     // Shovi, far in front
     const gap = Math.max(0.1, 1 - 0.3 * r.correct);
@@ -602,6 +668,51 @@ export class Painter {
         const bob = reduced ? 0 : Math.sin(time * 5 + s.z) * 3 * sc;
         const sprite = (art && art.items.star) || this.sp.star;
         g.drawImage(sprite, xAt(s.lane, d) - w / 2, y - lift - w / 2 + bob, w, w * (sprite.height / sprite.width));
+      } else if (x.kind === 4) {
+        // a bonus on the road: its picture, bobbing, with a soft glow under it
+        const pk = r.pickups[x.i];
+        const id = pk.kind;
+        const pic = art?.items[id];
+        const w = laneW * 0.62 * sc;
+        const bob = reduced ? 0 : Math.sin(time * 4 + pk.z) * 4 * sc;
+        const cx0 = xAt(pk.lane, d);
+        const cy0 = y - laneW * 0.4 * sc + bob;
+        g.fillStyle = 'rgba(255,255,255,.35)';
+        g.beginPath();
+        g.ellipse(cx0, y - 2 * sc, w * 0.5, w * 0.14, 0, 0, 7);
+        g.fill();
+        if (pic) g.drawImage(pic, cx0 - w / 2, cy0 - (w * pic.height) / pic.width / 2, w, (w * pic.height) / pic.width);
+        else {
+          g.fillStyle = id === 'magnet' ? '#e63946' : id === 'shield' ? '#4cc9f0' : '#ffd23f';
+          g.beginPath();
+          g.arc(cx0, cy0, w * 0.4, 0, 7);
+          g.fill();
+        }
+      } else if (x.kind === 5) {
+        // the balloon of Shovi: it floats high on its lane, swaying
+        const b = r.balloons[x.i];
+        const pic = art?.items.oneballoon;
+        const w = laneW * 0.55 * sc;
+        const sway = reduced ? 0 : Math.sin(time * 1.7 + b.z) * 0.12;
+        const bx = xAt(b.lane + sway, d);
+        const by2 = y - laneW * (0.95 + (reduced ? 0 : 0.08 * Math.sin(time * 2.3 + b.z))) * sc;
+        g.strokeStyle = 'rgba(255,255,255,.7)';
+        g.lineWidth = Math.max(1, 1.5 * sc);
+        g.beginPath();
+        g.moveTo(bx, by2 + w * 0.5);
+        g.lineTo(bx, y - 2 * sc);
+        g.stroke();
+        g.fillStyle = 'rgba(0,0,0,.18)';
+        g.beginPath();
+        g.ellipse(bx, y - sc, w * 0.3, w * 0.08, 0, 0, 7);
+        g.fill();
+        if (pic) g.drawImage(pic, bx - w / 2, by2 - (w * pic.height) / pic.width / 2, w, (w * pic.height) / pic.width);
+        else {
+          g.fillStyle = '#ff4d6d';
+          g.beginPath();
+          g.ellipse(bx, by2, w * 0.4, w * 0.5, 0, 0, 7);
+          g.fill();
+        }
       } else if (x.i < 0) {
         this.shovi(xAt(caught ? 0 : Math.sin(time * 2) * 0.35, d), y, sc, time, caught, r);
       } else {
@@ -609,11 +720,24 @@ export class Painter {
       }
     }
 
+    this.drawFlung(r, dt, xAt, yAt, laneW, hC, reduced);
+    // a balloon that rises from Shovi when he lets one go
+    if (this.dropT > 0) {
+      this.dropT = Math.max(0, this.dropT - dt);
+      const pic = art?.items.oneballoon;
+      if (pic && this.shoviPos) {
+        const u = 1 - this.dropT / 1.6;
+        const w = hC * 0.34;
+        g.globalAlpha = Math.min(1, this.dropT * 2);
+        g.drawImage(pic, this.shoviPos.x + Math.sin(u * 6) * 10 - w / 2, this.shoviPos.y - this.shoviPos.h * 0.9 - u * hC * 1.2, w, (w * pic.height) / pic.width);
+        g.globalAlpha = 1;
+      }
+    }
     // a light fog on the horizon, over the far end of the road
     if (this.fog) g.drawImage(this.fog, 0, yAt(VIEW) - this.fog.height * 0.5);
     // the lines of speed in the push: they come out of the horizon toward the edges of the screen
-    if (r.boostT > 0 && !reduced) {
-      g.strokeStyle = 'rgba(255,255,255,.55)';
+    if ((r.boostT > 0 || r.lightT > 0) && !reduced) {
+      g.strokeStyle = r.lightT > 0 ? 'rgba(255,230,90,.75)' : 'rgba(255,255,255,.55)';
       g.lineWidth = 3;
       g.beginPath();
       for (let i = 0; i < 14; i++) {
@@ -884,6 +1008,36 @@ export class Painter {
    * landing it is squashed wide and springs back a little (a damped spring), and it leans forward a little all the time. A puff of dust at each landing; the shadow shrinks in the air.
    * When the pictures of a run (two frames of an animal from behind, optional: `setRunFrames`) are there, they are shown one after the other at the pace of the steps instead.
    */
+  /** the obstacles that the lightning and the giant broke through: they fly to the side, up and turning, and fade */
+  private drawFlung(r: Run, dt: number, xAt: (l: number, d: number) => number, yAt: (d: number) => number, laneW: number, hC: number, reduced: boolean): void {
+    if (!this.flung.length) return;
+    const g = this.g;
+    const art = this.art;
+    for (let i = this.flung.length - 1; i >= 0; i--) {
+      const f = this.flung[i];
+      f.t += reduced ? dt * 2 : dt;
+      if (f.t >= 0.7) {
+        this.flung.splice(i, 1);
+        continue;
+      }
+      const d = f.z - r.z;
+      const sc = this.p(d);
+      const cfg = f.kind === 'low' ? LOW[f.v % LOW.length] : TALL[f.v % TALL.length];
+      const pic = art?.items[cfg.id] ?? (f.kind === 'low' ? this.sp.crate : this.sp.pillar);
+      const h = (art ? hC * cfg.h : laneW * 0.7) * sc;
+      const w = (h * pic.width) / pic.height;
+      const u = f.t / 0.7;
+      const cx = xAt(f.lane + f.dir * u * 3.2, d);
+      const cy = yAt(d) - h / 2 - Math.sin(u * Math.PI) * hC * 0.9 * sc;
+      g.save();
+      g.globalAlpha = 1 - u * u;
+      g.translate(cx, cy);
+      g.rotate(f.dir * u * 5);
+      g.drawImage(pic, -w / 2, -h / 2, w, h);
+      g.restore();
+    }
+  }
+
   setRunFrames(frames: [HTMLCanvasElement, HTMLCanvasElement] | null, scale = 1): void {
     this.runFrames = frames;
     this.runScale = scale;
@@ -997,12 +1151,23 @@ export class Painter {
       img = this.runFrames[this.runIdx];
       frameK = (img.height / this.sp.back.height) * this.runScale;
     }
+    // the giant squishy: 1.6 times, grown with a springy overshoot and shrunk back with a spring
+    const gTarget = r.giantT > 0 ? GIANT_SIZE : 1;
+    if (reduced || warm) {
+      this.giantK = gTarget;
+      this.giantV = 0;
+    } else {
+      const acc = (gTarget - this.giantK) * 260 - this.giantV * 11;
+      this.giantV += acc * Math.min(dt, 0.033);
+      this.giantK += this.giantV * Math.min(dt, 0.033);
+    }
+    const gk = this.giantK;
     const lift = r.h * hC * 1.25;
     // the shadow: smaller and paler the higher she is (in a jump, or in a hop)
     const air = Math.min(1, Math.max(r.h / Math.max(0.1, T.jumpHeight), hop / (0.26 * hC)));
     g.fillStyle = `rgba(0,0,0,${(0.27 - 0.14 * air).toFixed(3)})`;
     g.beginPath();
-    g.ellipse(x, yF + 4, hC * 0.38 * (1 - 0.38 * air), hC * 0.09 * (1 - 0.38 * air), 0, 0, 7);
+    g.ellipse(x, yF + 4, hC * 0.38 * gk * (1 - 0.38 * air), hC * 0.09 * gk * (1 - 0.38 * air), 0, 0, 7);
     g.fill();
     if (!img) {
       g.fillStyle = '#ff9a3c';
@@ -1011,15 +1176,61 @@ export class Painter {
       return;
     }
     const asp = img.width / img.height;
-    const h = hC * sy * frameK * (1 - forward * 0.6);
-    const w = hC * frameK * asp * sx * (this.runFrames && img !== this.sp.back && img !== this.sp.front ? 1 : 1);
+    const h = hC * gk * sy * frameK * (1 - forward * 0.6);
+    const w = hC * gk * frameK * asp * sx * (this.runFrames && img !== this.sp.back && img !== this.sp.front ? 1 : 1);
     const by = yF - lift - hop; // where the body stands now
+    // the glow of the lightning behind her, and the magnet's ring
+    if (r.lightT > 0 || r.calmT > 0) {
+      if (!this.glow) {
+        const [c, cg] = mk(128, 128);
+        const gr = cg.createRadialGradient(64, 64, 8, 64, 64, 62);
+        gr.addColorStop(0, 'rgba(255,236,120,1)');
+        gr.addColorStop(1, 'rgba(255,236,120,0)');
+        cg.fillStyle = gr;
+        cg.fillRect(0, 0, 128, 128);
+        this.glow = c;
+      }
+      g.globalAlpha = r.lightT > 0 ? 0.55 : 0.25;
+      g.drawImage(this.glow, x - h * 0.95, by - h * 0.5 - h * 0.95, h * 1.9, h * 1.9);
+      g.globalAlpha = 1;
+    }
+    if (r.magnetT > 0 && !reduced) {
+      for (let k = 0; k < 2; k++) {
+        const u = ((time * 1.4 + k * 0.5) % 1);
+        g.strokeStyle = `rgba(230,57,70,${0.5 * (1 - u)})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.ellipse(x, by - h * 0.45, h * (0.45 + u * 0.55), h * (0.45 + u * 0.55) * 0.9, 0, 0, 7);
+        g.stroke();
+      }
+    }
     g.save();
     g.translate(x, by);
     // a forward lean seen from behind: a little narrower at the top (the head goes away from us)
     if (tilt) g.rotate(tilt);
     g.drawImage(img, -w / 2, -h, w, h);
     g.restore();
+    // the bubble of the shield, round her, shining a little and breathing
+    if (r.shieldT > 0) {
+      const R = Math.max(w, h) * 0.62 * (1 + (reduced ? 0 : 0.03 * Math.sin(time * 5)));
+      const cyb = by - h * 0.5;
+      if (!this.bubble) {
+        const [c, cg] = mk(160, 160);
+        const bub = cg.createRadialGradient(80 - 24, 80 - 28, 8, 80, 80, 76);
+        bub.addColorStop(0, 'rgba(255,255,255,.35)');
+        bub.addColorStop(0.75, 'rgba(120,210,255,.18)');
+        bub.addColorStop(1, 'rgba(120,210,255,.55)');
+        cg.fillStyle = bub;
+        cg.beginPath();
+        cg.arc(80, 80, 76, 0, 7);
+        cg.fill();
+        cg.strokeStyle = 'rgba(255,255,255,.75)';
+        cg.lineWidth = 3;
+        cg.stroke();
+        this.bubble = c;
+      }
+      g.drawImage(this.bubble, x - R, cyb - R, R * 2, R * 2);
+    }
     this.catHand.x = x + w * 0.3;
     this.catHand.y = by - h * 0.42;
     // a puff of dust at each landing
