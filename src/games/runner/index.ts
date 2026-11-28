@@ -6,14 +6,15 @@ import { getState } from '../../storage';
 import type { GameContext, GameModule } from '../types';
 import { loadArt, WORLDS } from './art';
 import { drawRunner, readyRunner } from './character';
-import { createRun, gateCount, jump, move, step, type Run } from './engine';
+import { createRun, gateCount, jump, move, skipFinish, step, type Run } from './engine';
 import { Painter, makeSprites } from './render';
 import { DEFAULT_TUNING, SLIDERS, cleanTuning, type Tuning } from './tuning';
 
 /** how far a finger goes before it is a swipe (px), and how still a tap is */
 const SWIPE = 24;
-const TAP_MOVE = 14;
-const TAP_MS = 450;
+/** a tap: the finger stays within 22 px (a swipe begins at 24) and is up within a second; before, 14 px and 0.45 s: a press that was a little long or a finger that slid a little did nothing */
+const TAP_MOVE = 22;
+const TAP_MS = 1000;
 
 const generator = createGenerator();
 
@@ -43,9 +44,17 @@ class Chase {
   private dpr = 1;
   private dprSet = false;
   private slowFrames = 0;
+  private stableT = 0;
+  /** the picture went up to 1.25x in this run (once) */
+  private raised = false;
   private state: 'ready' | 'count' | 'run' | 'end' = 'ready';
   /** the pictures are loaded and decoded: only then the button of the start works */
   private ready = false;
+  /** what is still to be learned (saved: once she has jumped over an obstacle and changed lane for another, the lessons do not come back), and the runs that she has done (the arrows over the obstacles go after ten) */
+  private learned: { jump: boolean; move: boolean };
+  private runs: number;
+  private handEl!: HTMLElement;
+  private handKind = '';
   private countT = 0;
   private countEl!: HTMLElement;
   private shownCount = -1;
@@ -75,9 +84,13 @@ class Chase {
 
   constructor(private c: GameContext) {
     this.tuning = cleanTuning(c.load<unknown>('tuning', null));
+    const lr = c.load<{ jump?: boolean; move?: boolean } | null>('learned', null);
+    this.learned = { jump: lr?.jump !== false, move: lr?.move !== false };
+    this.runs = Math.max(0, Number(c.load<number>('runs', 0)) || 0);
     this.g = this.canvas.getContext('2d', { alpha: false })!;
     this.painter = new Painter(this.g, makeSprites());
     this.run = this.newRun();
+    this.painter.marks = this.runs < 10;
     this.reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this.build();
     // everything is loaded and decoded while the start screen shows (a small mark turns); the button works only when it is all ready
@@ -87,6 +100,7 @@ class Chase {
       drawRunner(readyRunner(), [], scale).then((p) => {
         this.painter.sp.back = p.back;
         this.painter.sp.front = p.front;
+        this.painter.setFoot(p.foot.rgb, p.foot.lx);
       }),
       loadArt(WORLDS[0]).then((a) => {
         if (!this.dead) this.painter.art = a;
@@ -122,6 +136,8 @@ class Chase {
       rng: Math.random,
       next: () => generator.next(activeLevel(), getState().settings.enabledTypes),
       solved: (q, attempts) => recordAnswer(q.type, attempts),
+      // what she has not yet learned: the first low obstacle and the first tall one come slowly with a hand that shows what to do
+      tutorial: { ...this.learned },
     });
   }
 
@@ -137,6 +153,7 @@ class Chase {
       <div class="rn-q"></div>
       <div class="rn-msg"></div>
       <div class="rn-count"></div>
+      <div class="rn-hand" hidden><div class="rn-hand-arrow"></div><div class="rn-hand-hand">👆</div><i class="rn-hand-ring"></i><p class="rn-hand-label"></p></div>
       <div class="rn-panel" hidden></div>
       <div class="rn-overlay"></div>`;
     r.insertBefore(this.canvas, r.firstChild);
@@ -146,6 +163,7 @@ class Chase {
     this.starsEl = r.querySelector('.rn-stars b')!;
     this.msgEl = r.querySelector('.rn-msg')!;
     this.countEl = r.querySelector('.rn-count')!;
+    this.handEl = r.querySelector('.rn-hand')!;
     this.overlay = r.querySelector('.rn-overlay')!;
     this.panel = r.querySelector('.rn-panel')!;
     r.querySelector('.rn-x')!.addEventListener('click', () => this.exit());
@@ -193,6 +211,11 @@ class Chase {
   private act(gst: Gesture): void {
     this.gestures.push(gst);
     if (this.state !== 'run' || this.paused) return;
+    // a tap in the end goes straight to the results
+    if (this.run.phase === 'finish') {
+      skipFinish(this.run);
+      return;
+    }
     if (gst.kind === 'move') move(this.run, gst.dir!);
     else jump(this.run);
   }
@@ -287,6 +310,8 @@ class Chase {
   }
   private again(): void {
     this.bank();
+    this.raised = false;
+    this.stableT = 0;
     this.run = this.newRun();
     this.banked = 0;
     this.disp = 0;
@@ -310,8 +335,8 @@ class Chase {
   // ---------------------------------------------------------------- the loop
   private size(): void {
     const rect = this.root.getBoundingClientRect();
-    // the sharpness starts at 1.25x at most and goes down by itself on a slow phone (see `adapt`), never below 1x
-    if (!this.dprSet) this.dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    // the sharpness starts at 1x and goes up, once, to 1.25x after two steady seconds above 55 frames a second (see `adapt`): it never starts high and comes down
+    if (!this.dprSet) this.dpr = 1;
     this.W = Math.max(1, Math.round(rect.width));
     this.H = Math.max(1, Math.round(rect.height));
     this.canvas.width = Math.round(this.W * this.dpr);
@@ -347,6 +372,9 @@ class Chase {
       step(r, dt);
       this.events(dt);
       if (r.phase === 'done') {
+        this.runs++;
+        this.c.save('runs', this.runs);
+        this.painter.marks = this.runs < 10;
         this.bank();
         this.show('end');
       }
@@ -360,19 +388,27 @@ class Chase {
     this.drawMsAvg += (performance.now() - t0 - this.drawMsAvg) * 0.05;
   }
 
-  /** a phone that cannot keep 50 frames a second gets fewer particles first, then a coarser picture (the canvas is smaller, the screen stretches it): 1.25x, then 1x */
+  /**
+   * The picture starts at 1x. After two seconds of the run in which every frame was faster than 55 a second it goes up, once in the run, to 1.25x (the screen's pixel ratio permitting), and only
+   * between frames, never while a gate shows or a jump is on. A slow phone loses its particles first (1, half, none), and its picture never grows.
+   */
   private adapt(dt: number): void {
     if (dt <= 0 || this.state !== 'run') return;
+    const r = this.run;
     this.slowFrames = dt > 0.019 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
     if (this.slowFrames >= 15) {
       this.slowFrames = 0;
-      // first the particles go (1, then half, then none), then the sharpness
       if (this.painter.fx.q > 0) this.painter.fx.q = this.painter.fx.q > 0.5 ? 0.5 : 0;
-      else if (this.dpr > 1) {
-        this.dprSet = true;
-        this.dpr = Math.max(1, this.dpr - 0.25);
-        this.size();
-      }
+    }
+    if (dt > 1 / 55) this.stableT = 0;
+    else this.stableT += dt;
+    const target = Math.min(window.devicePixelRatio || 1, 1.25);
+    const busy = r.jt >= 0 || !!(r.nextGate && r.nextGate.prepared) || r.phase !== 'run';
+    if (!this.raised && this.stableT >= 2 && this.dpr < target && !busy) {
+      this.raised = true;
+      this.dprSet = true;
+      this.dpr = target;
+      this.size();
     }
   }
 
@@ -401,6 +437,10 @@ class Chase {
           }
           break;
         case 'finish': s.play(e.caught ? 'win' : 'gentle'); break;
+        case 'tutorDone':
+          this.learned[e.kind] = false;
+          this.c.save('learned', this.learned);
+          break;
         case 'lane': break;
       }
     }
@@ -438,6 +478,15 @@ class Chase {
       this.qOn = on;
       this.qEl.classList.toggle('on', on);
     }
+    // the hand of the lesson: a tap with an arrow up for a low obstacle, a slide to the side for a tall one
+    const k = r.phase === 'run' && this.state === 'run' ? (r.tutShow ?? '') : '';
+    if (k !== this.handKind) {
+      this.handKind = k;
+      this.handEl.hidden = !k;
+      this.handEl.className = `rn-hand ${k}`;
+      this.handEl.querySelector('.rn-hand-arrow')!.textContent = k === 'jump' ? '⬆' : k === 'move' ? '⬅  ➡' : '';
+      this.handEl.querySelector('.rn-hand-label')!.textContent = k === 'jump' ? 'הקישי כדי לקפוץ!' : k === 'move' ? 'החליקי הצידה!' : '';
+    }
   }
 
   // ---------------------------------------------------------------- the module's side
@@ -457,7 +506,7 @@ class Chase {
     this.root.remove();
   }
   /** for the browser tests */
-  get api(): { run: Run; tuning: Tuning; gestures: Gesture[]; fps(): number; worst(): number; begin(): void; again(): void; setBrain(f: ((r: Run, dt: number) => void) | null): void; act(g: Gesture): void; ready(): boolean; state(): string; gates: number; drawMs(): number; first(): { t: number[]; from: number }; particles(q: number): void; scale(): number } {
+  get api(): { run: Run; tuning: Tuning; gestures: Gesture[]; fps(): number; worst(): number; begin(): void; again(): void; setBrain(f: ((r: Run, dt: number) => void) | null): void; act(g: Gesture): void; ready(): boolean; state(): string; gates: number; drawMs(): number; useShape(id: string): Promise<void>; learned(j: boolean, m: boolean): void; first(): { t: number[]; from: number }; particles(q: number): void; scale(): number } {
     const self = this;
     return {
       get run() { return self.run; },
@@ -478,6 +527,18 @@ class Chase {
       act: (g) => self.act(g),
       ready: () => self.ready,
       drawMs: () => self.drawMsAvg,
+      useShape: async (id) => {
+        const { newSquishy } = await import('../squishy/save');
+        const { originalColors } = await import('../squishy/shapes');
+        const p = await drawRunner({ ...newSquishy(id), colors: originalColors(id) }, [], Math.min(window.devicePixelRatio || 1, 2));
+        self.painter.sp.back = p.back;
+        self.painter.sp.front = p.front;
+        self.painter.setFoot(p.foot.rgb, p.foot.lx);
+      },
+      learned: (j, m) => {
+        self.learned = { jump: j, move: m };
+        self.run = self.newRun();
+      },
       first: () => ({ t: self.frames.slice(), from: self.runFrom }),
       particles: (q) => (self.painter.fx.q = q),
       scale: () => self.dpr,

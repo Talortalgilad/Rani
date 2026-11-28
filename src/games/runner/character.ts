@@ -35,7 +35,7 @@ export async function canRun(d: SquishyData): Promise<boolean> {
  * `scale` is the pixel ratio of the screen (up to 2): the pictures are made 512 px on the long side times it, so that they are as sharp as the gates and the rest (the squishy picture
  * itself is 512 px, and is never made smaller before it is drawn on the screen).
  */
-export async function drawRunner(d: SquishyData = readyRunner(), accessories: string[] = [], scale = 1): Promise<{ back: HTMLCanvasElement; front: HTMLCanvasElement; shape: string }> {
+export async function drawRunner(d: SquishyData = readyRunner(), accessories: string[] = [], scale = 1): Promise<{ back: HTMLCanvasElement; front: HTMLCanvasElement; shape: string; foot: { rgb: [number, number, number]; lx: number } }> {
   if (!(await canRun(d))) d = fallbackRunner();
   const anchors = anchorOf(`shape:${d.shape}${isAnimal(d.shape) && (await loadBackShape(d.shape)) ? '-back' : ''}`);
   const frontAnchors = anchorOf(`shape:${d.shape}`);
@@ -95,5 +95,27 @@ export async function drawRunner(d: SquishyData = readyRunner(), accessories: st
     cg.drawImage(work, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, c.width, c.height);
     return c;
   };
-  return { back: crop(behind, false), front: crop(front, true), shape: d.shape };
+  const back = crop(behind, false);
+  // the colour at the bottom of the body (the average of what is opaque in the lowest third), for the paws that are drawn in code
+  const bg = back.getContext('2d')!;
+  const hh = Math.max(1, Math.round(back.height / 3));
+  const px = bg.getImageData(0, back.height - hh, back.width, hh).data;
+  // the colour of the body, not the average (a tail or a belly of another colour would make it muddy): the most common colour, in buckets of 32 levels, then the average inside it
+  const bucket = new Map<number, { n: number; r: number; g: number; b: number }>();
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] > 200) {
+      const k = ((px[i] >> 5) << 6) | ((px[i + 1] >> 5) << 3) | (px[i + 2] >> 5);
+      const e = bucket.get(k) ?? { n: 0, r: 0, g: 0, b: 0 };
+      e.n++;
+      e.r += px[i];
+      e.g += px[i + 1];
+      e.b += px[i + 2];
+      bucket.set(k, e);
+    }
+  }
+  let top: { n: number; r: number; g: number; b: number } | null = null;
+  for (const e of bucket.values()) if (!top || e.n > top.n) top = e;
+  const rgb: [number, number, number] = top ? [top.r / top.n, top.g / top.n, top.b / top.n] : [200, 160, 120];
+  // where the paws stand: an animal sits on its hind legs (a little further apart), the sweets have no legs
+  return { back, front: crop(front, true), shape: d.shape, foot: { rgb, lx: isAnimal(d.shape) ? 0.3 : 0.36 } };
 }

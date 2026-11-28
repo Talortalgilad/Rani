@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { createGenerator, type Question } from '../../math/generator';
-import { BOOST, BOOST_TIME, CALM_T, CLEAR_T, RECOVER_T, SLOW_T, VIEW, pushDistance, createRun, gateCount, jump, move, simulate, step, threeChoices, type Run } from './engine';
+import { FINISH_CAUGHT, skipFinish, BOOST, BOOST_TIME, CALM_T, CLEAR_T, RECOVER_T, SLOW_T, VIEW, pushDistance, createRun, gateCount, jump, move, simulate, step, threeChoices, type Run } from './engine';
 import { DEFAULT_TUNING, cleanTuning, type Tuning } from './tuning';
+import { LOW, TALL } from './art';
 
 const seeded = (s: number) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 
-function make(seed = 1, tune: Partial<Tuning> = {}, level = 2) {
+function make(seed = 1, tune: Partial<Tuning> = {}, level = 2, tutorial?: { jump: boolean; move: boolean }) {
   const rng = seeded(seed);
   const gen = createGenerator(seeded(seed + 99));
   const solved: { q: Question; attempts: number }[] = [];
-  const run = createRun({ tuning: { ...DEFAULT_TUNING, ...tune }, rng, next: () => gen.next(level, ['count', 'add', 'sub', 'missing', 'compare', 'sequence', 'bonds10']), solved: (q, attempts) => solved.push({ q, attempts }) });
+  const run = createRun({ tuning: { ...DEFAULT_TUNING, ...tune }, tutorial, rng, next: () => gen.next(level, ['count', 'add', 'sub', 'missing', 'compare', 'sequence', 'bonds10']), solved: (q, attempts) => solved.push({ q, attempts }) });
   return { run, solved };
 }
 
@@ -71,7 +72,7 @@ describe('a run always reaches the finish line', () => {
       expect(run.phase).toBe('done');
       expect(run.gatesDone).toBe(run.gates.length);
       expect(t).toBeGreaterThan(60);
-      expect(t).toBeLessThan(76);
+      expect(t).toBeLessThan(78); // a player who never jumps gets the lesson again once (the run slows for one obstacle)
       expect(run.stars).toBeGreaterThanOrEqual(0);
       expect(run.hits).toBeGreaterThan(0 - 1);
       expect(solved.length).toBeGreaterThan(0);
@@ -93,7 +94,7 @@ describe('a run always reaches the finish line', () => {
       };
       const t = simulate(run, base);
       expect(run.phase).toBe('done');
-      expect(t).toBeLessThan(80);
+      expect(t).toBeLessThan(82);
       expect(run.correct).toBe(0);
       expect(run.caught).toBe(false);
       // one exercise all the run (never solved): it is reported once, at the end, as a not-first-try answer
@@ -289,5 +290,82 @@ describe('the numbers of the tuning panel', () => {
     expect(peak).toBeGreaterThan(run.tune.jumpHeight * 0.95);
     expect(t).toBeGreaterThan(run.tune.jumpTime * 0.95);
     expect(t).toBeLessThan(run.tune.jumpTime * 1.1);
+  });
+});
+
+describe('the lessons of the first run', () => {
+  const evs = (run: Run, brain: (r: Run) => void, limit = 120): { t: string; kind?: string }[] => {
+    const seen: { t: string; kind?: string }[] = [];
+    while (run.phase !== 'done' && run.t < limit) {
+      brain(run);
+      step(run, 1 / 60);
+      for (const e of run.events) seen.push({ t: e.t, kind: (e as { kind?: string }).kind });
+      run.events.length = 0;
+    }
+    return seen;
+  };
+  it('the first obstacle is a low one in the middle lane and the second a tall one in the middle lane, the run slows down to meet each, and the screen is told what to show', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const { run } = make(seed, {}, 2, { jump: true, move: true });
+      expect(run.obstacles[0]).toMatchObject({ kind: 'low', lane: 0 });
+      expect(run.obstacles[1]).toMatchObject({ kind: 'high', lane: 0 });
+      // nothing touched: she hits the first one, and the run slowed for it
+      let slowest = 9;
+      let shown = '';
+      evs(run, (r) => {
+        if (r.tutShow && !shown) shown = r.tutShow;
+        if (r.tutShow === 'jump') slowest = Math.min(slowest, r.speedNow);
+      });
+      expect(shown).toBe('jump');
+      expect(slowest).toBeLessThan(run.tune.speed * 0.6);
+    }
+  });
+  it('after one jump over a low obstacle the jump lesson is over (and is told, to be saved); after a change of lane for a tall one the move lesson is over', () => {
+    const { run } = make(3, {}, 2, { jump: true, move: true });
+    const seen = evs(run, (r) => {
+      const ob = r.obstacles.find((o) => !o.done && o.z > r.z && o.z - r.z < 2.2);
+      if (ob?.kind === 'low' && ob.z - r.z < 1.6) jump(r);
+      if (ob?.kind === 'high' && r.target === ob.lane) move(r, 1);
+    });
+    expect(seen.filter((e) => e.t === 'tutorDone').map((e) => e.kind)).toEqual(['jump', 'move']);
+    expect(run.tut).toEqual({ jump: false, move: false });
+  });
+  it('with nothing left to learn the road is the usual one: no obstacle is forced and nothing slows', () => {
+    const a = make(4, {}, 2, { jump: false, move: false }).run;
+    const b = make(4).run;
+    expect(a.obstacles.map((o) => [o.z, o.lane, o.kind])).toEqual(b.obstacles.map((o) => [o.z, o.lane, o.kind]));
+  });
+  it('three low obstacles hit one after the other bring the lesson back, once in the run', () => {
+    let returns = 0;
+    const { run } = make(6);
+    const seen = evs(run, () => undefined);
+    returns = seen.filter((e) => e.t === 'retutor').length;
+    expect(returns).toBeLessThanOrEqual(1);
+    expect(run.hits).toBeGreaterThanOrEqual(3);
+    expect(returns).toBe(1);
+  });
+  it('a tap in the end goes straight to the results; the end of a catch lasts 3 to 4 seconds', () => {
+    const { run } = make(2);
+    simulate(run, goodBrain(true));
+    expect(run.caught).toBe(true);
+    expect(FINISH_CAUGHT).toBeGreaterThanOrEqual(3);
+    expect(FINISH_CAUGHT).toBeLessThanOrEqual(4);
+    const again = make(2).run;
+    while (again.phase !== 'finish' && again.t < 120) {
+      goodBrain(true)(again, 1 / 60);
+      step(again, 1 / 60);
+      again.events.length = 0;
+    }
+    expect(again.phase).toBe('finish');
+    skipFinish(again);
+    expect(again.phase).toBe('done');
+  });
+});
+
+describe('the sizes of the obstacles', () => {
+  it('a low obstacle is half of the squishy or less and a tall one is well above it', () => {
+    for (const o of LOW) expect(o.h, o.id).toBeLessThanOrEqual(0.5);
+    for (const o of TALL) expect(o.h, o.id).toBeGreaterThanOrEqual(1.5);
+    expect(Math.min(...TALL.map((o) => o.h)) / Math.max(...LOW.map((o) => o.h))).toBeGreaterThan(3);
   });
 });

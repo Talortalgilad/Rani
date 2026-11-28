@@ -29,11 +29,11 @@ export const DECOR: { id: string; h: number }[] = [
   { id: 'lollitree', h: 2.1 }, { id: 'tent', h: 1.6 }, { id: 'lamp', h: 2.4 }, { id: 'tree', h: 2.4 }, { id: 'flags', h: 2.2 },
   { id: 'booth', h: 1.5 }, { id: 'cottontree', h: 2.1 }, { id: 'signpost', h: 1.5 }, { id: 'balloonstand', h: 1.3 },
 ];
-/** the low obstacles (cleared by a jump) and the tall ones, with their width in lanes */
-export const LOW: { id: string; w: number }[] = [
-  { id: 'crate', w: 0.85 }, { id: 'barrier', w: 1.0 }, { id: 'haybale', w: 0.95 }, { id: 'gifts', w: 0.9 }, { id: 'puddle', w: 1.0 }, { id: 'bushes', w: 1.0 },
+/** the low obstacles (cleared by a jump) and the tall ones, with their height as a share of the height of the squishy: a low one is half of it at the most, a tall one is far above it */
+export const LOW: { id: string; h: number }[] = [
+  { id: 'crate', h: 0.42 }, { id: 'barrier', h: 0.4 }, { id: 'haybale', h: 0.42 }, { id: 'gifts', h: 0.48 }, { id: 'puddle', h: 0.2 }, { id: 'bushes', h: 0.4 },
 ];
-export const TALL: { id: string; w: number }[] = [{ id: 'cart', w: 0.95 }, { id: 'drums', w: 0.8 }, { id: 'pillar', w: 0.62 }];
+export const TALL: { id: string; h: number }[] = [{ id: 'cart', h: 1.55 }, { id: 'drums', h: 1.75 }, { id: 'pillar', h: 1.9 }];
 
 export interface Art {
   items: Record<string, HTMLCanvasElement>;

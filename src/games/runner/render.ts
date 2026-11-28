@@ -235,6 +235,15 @@ export class Painter {
   onArrive: ((n: number) => void) | null = null;
   private W = 360;
   private H = 740;
+  /** the paws of the runner (see `setFoot`), where they stand (the share of the body width from the middle), the last sign of the step, where the squishy's hand is on the screen, where Shovi is */
+  private foot: HTMLCanvasElement | null = null;
+  private footLx = 0.32;
+  private prevSin = 0;
+  private catHand = { x: 0, y: 0 };
+  private shoviPos: { x: number; y: number; h: number; w: number } | null = null;
+  /** the little arrows over the obstacles (the first ten runs) */
+  marks = false;
+  private seqConfetti = 0;
   private dizzy = 0;
   private landSquash = 0;
   private runPhase = 0;
@@ -498,6 +507,8 @@ export class Painter {
     if (fd < VIEW && fd > -F * 0.8) this.finish(fd, xAt, yAt, W);
 
     // things, far to near
+    const hC = H * 0.18;
+    const reduced0 = reduced;
     this.nItems = 0;
     const it = this.items;
     const push = (z: number, kind: 0 | 1 | 2 | 3, i: number): void => {
@@ -527,7 +538,8 @@ export class Painter {
     // Shovi, far in front
     const gap = Math.max(0.1, 1 - 0.3 * r.correct);
     const caught = r.phase !== 'run' && r.caught;
-    const sd = caught ? Math.max(1.5, 3 + (1 - Math.min(1, r.finishT / 2)) * 4) : r.phase === 'finish' ? 40 + r.finishT * 20 : 5 + gap * 26;
+    // when he is caught he stops in front of her (3.4 units away) and stays there for the whole end
+    const sd = caught ? 5 + gap * 26 + (3.4 - (5 + gap * 26)) * Math.min(1, r.finishT / 0.6) : r.phase === 'finish' ? 40 + r.finishT * 20 : 5 + gap * 26;
     push(sd, 3 as 3, -1);
     it.length = Math.max(it.length, this.nItems);
     const arr = it;
@@ -549,16 +561,34 @@ export class Painter {
       const y = yAt(d);
       if (x.kind === 0) {
         const o = r.obstacles[x.i];
-        const pic = art && art.items[LOW[o.v % LOW.length].id];
-        const w = laneW * (pic ? LOW[o.v % LOW.length].w : 0.8) * sc;
-        const h = pic ? (w * pic.height) / pic.width : w * (LOW_H / 0.8) * 1.05;
+        const cfg = LOW[o.v % LOW.length];
+        const pic = art && art.items[cfg.id];
+        // a low obstacle comes up to half of the squishy at the most (and never wider than a lane)
+        let h = pic ? hC * cfg.h * sc : laneW * 0.8 * sc * (LOW_H / 0.8) * 1.05;
+        let w = pic ? (h * pic.width) / pic.height : laneW * 0.8 * sc;
+        if (w > laneW * 1.0 * sc) {
+          h *= (laneW * sc) / w;
+          w = laneW * sc;
+        }
         g.drawImage(pic || this.sp.crate, xAt(o.lane, d) - w / 2, y - h, w, h);
+        if (this.marks && !reduced0 && d > 0.8 && d < 20) this.arrow(xAt(o.lane, d), y - h - 8 * sc, 0, sc, time);
+        else if (this.marks && d > 0.8 && d < 20) this.arrow(xAt(o.lane, d), y - h - 8 * sc, 0, sc, 0);
       } else if (x.kind === 1) {
         const o = r.obstacles[x.i];
-        const pic = art && art.items[TALL[o.v % TALL.length].id];
-        const w = laneW * (pic ? TALL[o.v % TALL.length].w : 0.7) * sc;
-        const h = pic ? (w * pic.height) / pic.width : w * (256 / 96);
+        const cfg = TALL[o.v % TALL.length];
+        const pic = art && art.items[cfg.id];
+        // a tall one is clearly taller than the squishy
+        let h = pic ? hC * cfg.h * sc : laneW * 0.7 * sc * (256 / 96);
+        let w = pic ? (h * pic.width) / pic.height : laneW * 0.7 * sc;
+        if (w > laneW * 1.0 * sc) {
+          h *= (laneW * sc) / w;
+          w = laneW * sc;
+        }
         g.drawImage(pic || this.sp.pillar, xAt(o.lane, d) - w / 2, y - h, w, h);
+        if (this.marks && d > 0.8 && d < 20) {
+          this.arrow(xAt(o.lane, d) - w * 0.62, y - h * 0.55, -1, sc, reduced0 ? 0 : time);
+          this.arrow(xAt(o.lane, d) + w * 0.62, y - h * 0.55, 1, sc, reduced0 ? 0 : time);
+        }
       } else if (x.kind === 2) {
         const s = r.starsList[x.i];
         const w = laneW * 0.4 * sc;
@@ -567,7 +597,7 @@ export class Painter {
         const sprite = (art && art.items.star) || this.sp.star;
         g.drawImage(sprite, xAt(s.lane, d) - w / 2, y - lift - w / 2 + bob, w, w * (sprite.height / sprite.width));
       } else if (x.i < 0) {
-        this.shovi(xAt(Math.sin(time * 2) * 0.35, d), y, sc, time, caught, r);
+        this.shovi(xAt(caught ? 0 : Math.sin(time * 2) * 0.35, d), y, sc, time, caught, r);
       } else {
         this.gate(r.gates[x.i], d, sc, xAt, yAt, laneW, time, r);
       }
@@ -590,6 +620,17 @@ export class Painter {
       g.stroke();
     }
     this.player(r, W, H, laneW, yF, camX, time, reduced, dt, warm);
+    this.finishBalloons(r, H * 0.18, time, reduced);
+    // the confetti of the joy: when she has the balloons, and again a moment later
+    if (r.phase === 'finish' && r.caught && !reduced) {
+      if (this.seqConfetti === 0 && r.finishT >= 2.0) {
+        this.seqConfetti = 1;
+        this.fx.celebrate(this.catHand.x, this.catHand.y - H * 0.1, Math.random);
+      } else if (this.seqConfetti === 1 && r.finishT >= 2.5) {
+        this.seqConfetti = 2;
+        this.fx.celebrate(this.W / 2, H * 0.55, Math.random);
+      }
+    } else if (r.phase === 'run') this.seqConfetti = 0;
     this.labels(r, W, H, laneW, camX, time);
     if (this.react) this.react.t -= dt;
     this.fx.update(dt);
@@ -645,6 +686,29 @@ export class Painter {
       g.fillStyle = '#4a2a8a';
       g.fillText(String(gt.nums[i]), x, y + 2);
     }
+  }
+
+  /** a little arrow over an obstacle (dir 0: up, for a jump; -1 and 1: to the side, for a change of lane): white with a dark edge, breathing a little */
+  private arrow(x: number, y: number, dir: number, sc: number, time: number): void {
+    const g = this.g;
+    const k = Math.max(0.95, sc * 1.25) * (1 + (time ? 0.12 * Math.sin(time * 5) : 0));
+    const s = 15 * k;
+    g.save();
+    g.translate(x, y - (dir === 0 && time ? Math.abs(Math.sin(time * 5)) * 4 * k : 0));
+    if (dir !== 0) g.rotate(dir * Math.PI / 2);
+    g.beginPath();
+    g.moveTo(0, -s);
+    g.lineTo(s * 0.85, s * 0.45);
+    g.lineTo(0, s * 0.1);
+    g.lineTo(-s * 0.85, s * 0.45);
+    g.closePath();
+    g.fillStyle = 'rgba(255,255,255,.92)';
+    g.strokeStyle = 'rgba(90,50,150,.85)';
+    g.lineWidth = Math.max(2, 3 * k);
+    g.lineJoin = 'round';
+    g.stroke();
+    g.fill();
+    g.restore();
   }
 
   private finish(d: number, xAt: (l: number, d: number) => number, yAt: (d: number) => number, W: number): void {
@@ -759,12 +823,21 @@ export class Painter {
       // Shovi from behind with his balloons: two frames of the run, a laugh at a mistake, surprise at a right gate; at the end he gives the balloons back (sorry) or flies away
       const bob = Math.sin(time * 9) * 4 * sc;
       let pic = Math.floor(time * 5) & 1 ? art.items.run1 : art.items.run2;
-      let h = 420 * sc;
+      // when he is caught he stands near her: about one and two fifths of the squishy high (his picture has the balloons in it); far away he is by the distance
+      const hh = caught && r.phase !== 'run' ? this.H * 0.18 * 1.4 : 420 * sc;
+      let h = hh;
       let dy = bob;
       let dx = 0;
       if (r.phase !== 'run') {
-        if (caught) pic = art.items.sorry || pic;
-        else {
+        if (caught) {
+          // stopped; surprised; holds out the balloons (sorry); the bunch goes (he changes to the pose with no balloons); at the end he smiles with the red balloon
+          const t = r.finishT;
+          const name = t < 0.6 ? 'surprised' : t < 1.25 ? 'sorry' : t < 3.55 ? 'wave' : 'oneballoon';
+          pic = art.items[name] || pic;
+          dy = 0;
+          const w0 = (h * pic.width) / pic.height;
+          this.shoviPos = { x, y, h, w: w0 };
+        } else {
           pic = art.items.flyaway || pic;
           dy = -r.finishT * 150 * sc - 30 * sc;
           dx = r.finishT * 60 * sc;
@@ -800,19 +873,117 @@ export class Painter {
     g.restore();
   }
 
+  /** the feet of the runner (drawn in code): the colour of the body a little darker, two little round paws with a shade of their own */
+  setFoot(rgb: [number, number, number], lx: number): void {
+    const c = document.createElement('canvas');
+    c.width = 96;
+    c.height = 60;
+    const g = c.getContext('2d')!;
+    const dark = (k: number): string => `rgb(${Math.round(rgb[0] * k)},${Math.round(rgb[1] * k)},${Math.round(rgb[2] * k)})`;
+    // a little darker than the body, lit from the upper left, with a darker rim and a dark underside where it meets the floor
+    const grad = g.createRadialGradient(36, 20, 4, 48, 32, 44);
+    grad.addColorStop(0, dark(0.98));
+    grad.addColorStop(0.55, dark(0.8));
+    grad.addColorStop(1, dark(0.55));
+    g.fillStyle = grad;
+    g.beginPath();
+    g.ellipse(48, 32, 42, 25, 0, 0, 7);
+    g.fill();
+    g.strokeStyle = dark(0.4);
+    g.globalAlpha = 0.55;
+    g.lineWidth = 3;
+    g.stroke();
+    g.globalAlpha = 0.35;
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.ellipse(34, 20, 14, 7, -0.3, 0, 7);
+    g.fill();
+    // two small toes
+    g.globalAlpha = 0.22;
+    g.fillStyle = dark(0.4);
+    for (const tx of [38, 58]) {
+      g.beginPath();
+      g.ellipse(tx, 46, 6, 3.5, 0, 0, 7);
+      g.fill();
+    }
+    this.foot = c;
+    this.footLx = lx;
+  }
+
   private player(r: Run, W: number, H: number, laneW: number, yF: number, camX: number, time: number, reduced: boolean, dt: number, warm: boolean): void {
     const g = this.g;
     const hC = H * 0.18;
     const x = W / 2 + (r.x - camX) * laneW;
     const celebrating = r.phase !== 'run';
-    const img = celebrating && r.finishT > 0.9 ? this.sp.front : this.sp.back;
+    const t = r.finishT;
+    const seq = celebrating && r.caught;
+    // when she turns round: at the line she turns at once; when Shovi is caught, after the balloons have flown to her
+    const turned = celebrating && (seq ? t >= 2.0 : t > 0.9);
+    const img = turned ? this.sp.front : this.sp.back;
     const T = r.tune;
+    this.dizzy = Math.max(0, this.dizzy - dt);
+    this.landSquash = Math.max(0, this.landSquash - dt);
+    const moving = !warm && r.phase === 'run' && r.speedNow > 0.1;
+    // the steps: the phase goes round faster with the speed; a step is planted every time that sin crosses zero
+    let step = false;
+    if (!reduced) {
+      if (moving || warm) {
+        this.runPhase += dt * (warm ? 11 : Math.max(3, r.speedNow * 1.2));
+        const sn = Math.sin(this.runPhase);
+        step = (sn >= 0) !== (this.prevSin >= 0);
+        this.prevSin = sn;
+      }
+    }
+    const sin = Math.sin(this.runPhase);
+    const b = Math.abs(sin);
+    const airborne = r.jt >= 0;
+    let sx = 1, sy = 1, hop = 0, tilt = 0;
+    if (!reduced) {
+      const want = warm ? 0 : (r.target - r.x) * 0.24;
+      this.lean += (want - this.lean) * Math.min(1, dt * 14);
+      tilt = this.lean;
+      if (r.squishT > 0) {
+        // a squash after a hit: wide and flat, then back
+        const u = r.squishT / 0.45;
+        sy = 1 - 0.45 * Math.sin(u * Math.PI);
+        sx = 1 + 0.35 * Math.sin(u * Math.PI);
+      } else if (airborne) {
+        // stretched in the jump (more going up)
+        const rising = r.jt / T.jumpTime < 0.5;
+        sy = rising ? 1.2 : 1.08;
+        sx = 1 / Math.sqrt(sy);
+      } else if (this.landSquash > 0) {
+        const k = this.landSquash / 0.18;
+        sy = 1 - 0.24 * k;
+        sx = 1 + 0.2 * k;
+      } else if (moving || warm) {
+        // the steps: the body is up clearly in the air of a step, leans to the side of the foot that is in front, and is squashed where the foot lands
+        hop = b * hC * (warm ? 0.2 : 0.17);
+        sy = 0.9 + 0.13 * b + (warm ? 0.03 : 0);
+        sx = 1.09 - 0.11 * b;
+        tilt += -sin * (warm ? 0.05 : 0.07);
+      }
+    } else if (r.squishT > 0) {
+      sy = 0.7;
+      sx = 1.15;
+    }
+    // the joy at the end
+    if (celebrating && !reduced) {
+      if (seq) {
+        if (t >= 2.0 && t < 3.0) hop = Math.abs(Math.sin((t - 2.0) * 7.5)) * hC * 0.42;
+        else if (t >= 3.0) hop = Math.abs(Math.sin((t - 3.0) * 6)) * hC * 0.12 * Math.max(0, 1 - (t - 3.0) * 1.5);
+      } else if (t > 1) hop = Math.abs(Math.sin(time * 6)) * hC * 0.25;
+      if (celebrating && hop > 0.1 * hC) {
+        sy = 1.04;
+        sx = 0.97;
+      }
+    }
     const lift = r.h * hC * 1.25;
-    const hiShare = Math.min(1, r.h / Math.max(0.1, T.jumpHeight));
-    // shadow: smaller and paler the higher she is
-    g.fillStyle = `rgba(0,0,0,${(0.24 - 0.12 * hiShare).toFixed(3)})`;
+    // the shadow: smaller and paler the higher she is (in a jump, or in the air of a step)
+    const air = Math.min(1, Math.max(r.h / Math.max(0.1, T.jumpHeight), hop / (0.17 * hC)));
+    g.fillStyle = `rgba(0,0,0,${(0.27 - 0.14 * air).toFixed(3)})`;
     g.beginPath();
-    g.ellipse(x, yF + 4, hC * 0.38 * (1 - 0.4 * hiShare), hC * 0.09 * (1 - 0.4 * hiShare), 0, 0, 7);
+    g.ellipse(x, yF + 4, hC * 0.38 * (1 - 0.38 * air), hC * 0.09 * (1 - 0.38 * air), 0, 0, 7);
     g.fill();
     if (!img) {
       g.fillStyle = '#ff9a3c';
@@ -820,69 +991,139 @@ export class Painter {
       g.fill();
       return;
     }
-    this.dizzy = Math.max(0, this.dizzy - dt);
-    this.landSquash = Math.max(0, this.landSquash - dt);
-    let sx = 1;
-    let sy = 1;
-    let hop = 0;
-    let tilt = 0;
-    const moving = !warm && r.phase === 'run' && r.speedNow > 0.1;
-    if (!reduced) {
-      if (moving || warm) this.runPhase += dt * (warm ? 11 : Math.max(3, r.speedNow * 1.2));
-      // the lean toward the lane that she goes to
-      const want = warm ? 0 : (r.target - r.x) * 0.24;
-      this.lean += (want - this.lean) * Math.min(1, dt * 14);
-      tilt = this.lean;
-      const b = Math.abs(Math.sin(this.runPhase));
-      if (r.squishT > 0) {
-        // a squash after a hit: wide and flat, then back
-        const u = r.squishT / 0.45;
-        sy = 1 - 0.45 * Math.sin(u * Math.PI);
-        sx = 1 + 0.35 * Math.sin(u * Math.PI);
-      } else if (r.jt >= 0) {
-        // stretched in the jump (more going up)
-        const rising = r.jt / T.jumpTime < 0.5;
-        sy = rising ? 1.18 : 1.07;
-        sx = 1 / Math.sqrt(sy);
-      } else if (this.landSquash > 0) {
-        const k = this.landSquash / 0.18;
-        sy = 1 - 0.22 * k;
-        sx = 1 + 0.18 * k;
-      } else if (moving || warm) {
-        // the steps: up and a little stretched in the air of a step, a little squashed on the foot
-        hop = b * hC * (warm ? 0.16 : 0.05);
-        sy = 0.95 + 0.1 * b + (warm ? 0.04 : 0);
-        sx = 1.04 - 0.06 * b;
-      }
-      if (celebrating && r.finishT > 1) hop = Math.abs(Math.sin(time * 6)) * hC * 0.25;
-    } else if (r.squishT > 0) {
-      sy = 0.7;
-      sx = 1.15;
-    }
     const asp = img.width / img.height;
     const h = hC * sy;
     const w = hC * asp * sx;
+    const by = yF - lift - hop; // where the body stands now
+    // the feet: behind the body, so that only the lower half shows below it; one forward and up while the other is back and down; tucked up in a jump, spread at the landing
+    if (this.foot && !turned) {
+      const fw = hC * 0.34, fh = fw * 0.62;
+      for (let i = 0; i < 2; i++) {
+        const s = i === 0 ? sin : -sin; // s > 0: this foot is back (down), s < 0: forward (up)
+        let fx = x + (i === 0 ? -1 : 1) * (0.5 - this.footLx) * w * (0.5 / 0.5) * 1.0;
+        let fy = by - fh * 0.15;
+        let sc2 = 1;
+        if (!reduced) {
+          if (airborne) {
+            fy -= 0.2 * hC;
+            fx = x + (fx - x) * 0.7;
+            sc2 = 0.85;
+          } else if (this.landSquash > 0) {
+            const k = this.landSquash / 0.18;
+            fx = x + (fx - x) * (1 + 0.3 * k);
+            sc2 = 1 + 0.15 * k;
+            fy += 0.03 * hC * k;
+          } else if (moving || warm) {
+            fy += s * 0.09 * hC - Math.max(0, -s) * 0.05 * hC;
+            sc2 = 1 - Math.max(0, -s) * 0.12;
+          }
+        }
+        const ph = this.foot;
+        g.drawImage(ph, fx - (fw * sc2) / 2, fy - (fh * sc2) / 2, fw * sc2, fh * sc2);
+        // a puff of dust behind each step
+        if (step && !reduced && this.fx.q > 0 && !airborne && s > 0) {
+          for (let n = this.fx.amount(3); n > 0; n--) this.fx.spawn(K.dust, fx + (Math.random() - 0.5) * fw * 0.6, yF + 2, (Math.random() - 0.5) * 60, 25 + Math.random() * 40, 0.4, 5 + Math.random() * 4);
+        }
+      }
+    }
     g.save();
-    g.translate(x, yF - lift - hop);
+    g.translate(x, by);
     if (tilt) g.rotate(tilt);
     g.drawImage(img, -w / 2, -h, w, h);
     g.restore();
+    this.catHand.x = x + w * 0.3;
+    this.catHand.y = by - h * 0.42;
     // the sparks behind her, one after the other
     if (!reduced && moving && this.fx.q > 0) {
       this.trailT -= dt;
       if (this.trailT <= 0) {
         this.trailT = 0.05;
-        for (let i = this.fx.amount(2); i > 0; i--) this.fx.spawn(K.spark, x + (Math.random() - 0.5) * hC * 0.5, yF - lift - hC * 0.15, (Math.random() - 0.5) * 40, 70 + Math.random() * 60, 0.5, 3 + Math.random() * 2.5, Math.random() < 0.3 ? 1 : 0);
+        for (let i = this.fx.amount(2); i > 0; i--) this.fx.spawn(K.spark, x + (Math.random() - 0.5) * hC * 0.5, by - hC * 0.15, (Math.random() - 0.5) * 40, 70 + Math.random() * 60, 0.5, 3 + Math.random() * 2.5, Math.random() < 0.3 ? 1 : 0);
       }
     }
     // stars that turn above her head after a hit
     if (this.dizzy > 0) {
-      const cy = yF - lift - hop - h - 2;
+      const cy = by - h - 2;
       for (let i = 0; i < 3; i++) {
         const a = time * 8 + i * 2.094;
         const sz = 20;
         g.drawImage(this.sp.star, x + Math.cos(a) * hC * 0.3 - sz / 2, cy + Math.sin(a) * hC * 0.07 - sz / 2, sz, sz);
       }
+    }
+  }
+
+  /**
+   * The end when Shovi is caught (3.8 s): he stops surprised, holds out the balloons (sorry), the bunch flies over in an arc to the squishy, who has turned round, catches it and holds it over
+   * the head, jumps for joy with confetti; then the squishy gives him one red balloon back and he smiles. The bunch is drawn here and not in his picture: the moment that it leaves his hand he
+   * changes to the pose with no balloons, so that there are never two bunches.
+   */
+  private finishBalloons(r: Run, hC: number, time: number, reduced: boolean): void {
+    if (!r.caught || r.phase === 'run') return;
+    const g = this.g;
+    const t = r.finishT;
+    const art = this.art;
+    const pic = art?.items.balloons;
+    const sp = this.shoviPos;
+    if (!sp || !pic) return;
+    const ph = (a: number, b: number): number => Math.max(0, Math.min(1, (t - a) / (b - a)));
+    const bh = hC * 1.05;
+    const bw = (bh * pic.width) / pic.height;
+    const hand = this.catHand;
+    // the bunch: in his hand, then in the air, then over her head (the strings end in her hand)
+    if (t >= 1.25) {
+      const u = ph(1.25, 1.95);
+      const x0 = sp.x + sp.w * 0.28, y0 = sp.y - sp.h * 0.76;
+      let bx: number, by: number, rot = 0;
+      if (u < 1) {
+        const e = u * u * (3 - 2 * u);
+        const mx = (x0 + hand.x) / 2, my = Math.min(y0, hand.y) - hC * 0.9;
+        bx = (1 - e) * (1 - e) * x0 + 2 * (1 - e) * e * mx + e * e * hand.x;
+        by = (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * my + e * e * hand.y;
+        rot = Math.sin(e * Math.PI * 2) * 0.25;
+      } else {
+        bx = hand.x;
+        by = hand.y;
+        rot = reduced ? 0 : Math.sin(time * 3) * 0.1;
+      }
+      g.save();
+      g.translate(bx, by);
+      g.rotate(rot);
+      g.drawImage(pic, -bw / 2, -bh, bw, bh);
+      g.restore();
+      // a string from her hand to the knot, so that they are tied together (before she has them: nothing)
+      if (u >= 1) {
+        g.strokeStyle = 'rgba(70,70,90,.7)';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(hand.x, hand.y);
+        g.lineTo(bx, by);
+        g.stroke();
+      }
+    }
+    // the one red balloon back to Shovi
+    if (t >= 3.0 && t < 3.55) {
+      const u = ph(3.0, 3.55);
+      const e = u * u * (3 - 2 * u);
+      const x0 = hand.x, y0 = hand.y - hC * 0.1;
+      const x1 = sp.x + sp.w * 0.2, y1 = sp.y - sp.h * 0.75;
+      const mx = (x0 + x1) / 2, my = Math.min(y0, y1) - hC * 0.6;
+      const bx = (1 - e) * (1 - e) * x0 + 2 * (1 - e) * e * mx + e * e * x1;
+      const by = (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * my + e * e * y1;
+      const rr0 = hC * 0.16;
+      g.strokeStyle = 'rgba(70,70,90,.7)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(bx, by + rr0);
+      g.lineTo(bx - 4, by + rr0 * 3);
+      g.stroke();
+      g.fillStyle = '#e63946';
+      g.beginPath();
+      g.ellipse(bx, by, rr0 * 0.85, rr0, 0, 0, 7);
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,.55)';
+      g.beginPath();
+      g.ellipse(bx - rr0 * 0.3, by - rr0 * 0.35, rr0 * 0.2, rr0 * 0.32, -0.4, 0, 7);
+      g.fill();
     }
   }
 }

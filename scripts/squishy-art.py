@@ -510,6 +510,31 @@ def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps
         # smoothing of the borders and the loose specks (not `refine`: it renumbers the parts, and here the numbers are those of the front)
         stack = np.stack([ndi.gaussian_filter((full == p).astype(float), 3.0) for p in allowed])
         full = np.where(inner, np.array(allowed)[np.argmax(stack, axis=0)], 0)
+        # the islands (a piece of a part smaller than 0.5% of the shape) join the part around them: the same rule as in the workshop
+        total = float(inner.sum())
+        for _ in range(2):
+            for part in allowed:
+                lab_c, kc = ndi.label(full == part)
+                for i in range(1, kc + 1):
+                    comp = lab_c == i
+                    if comp.sum() < 0.005 * total:
+                        ring = ndi.binary_dilation(comp, iterations=2) & ~comp & inner
+                        around = full[ring]
+                        around = around[around != part]
+                        if len(around):
+                            full[comp] = np.bincount(around).argmax()
+        # thin strips of the body colour inside the zone of another part (the seam of the ear and the head) are that part too: a part must be one clean area
+        for part, boxes in BACK_ZONES.get(name, {}).items():
+            zone = np.zeros(a.shape, bool)
+            for (x0, y0, x1, y1) in boxes:
+                zone[y0:y1, x0:x1] = True
+            for other in allowed:
+                if other == part:
+                    continue
+                m = (full == other) & zone
+                thin = m & ~ndi.binary_opening(m, iterations=3)
+                # only the strips that touch the part (not the body itself)
+                full[thin & ndi.binary_dilation(full == part, iterations=2)] = part
         # the edge of the shape takes the nearest part
         edge = (a > 0) & ~inner
         near = ndi.distance_transform_edt(~inner, return_distances=False, return_indices=True)
