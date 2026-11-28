@@ -37,7 +37,7 @@ export const NEEDED = 3;
 
 export type Kind = 'low' | 'high';
 /** `v`: which picture of its kind (6 low ones, 3 tall ones) */
-export interface Obstacle { z: number; lane: number; kind: Kind; done: boolean; v: number; /** she jumped over it */ jumped?: boolean }
+export interface Obstacle { z: number; lane: number; kind: Kind; done: boolean; v: number; /** she jumped over it */ jumped?: boolean; /** the first obstacle of its kind in the very first run: the one that the run slows down for */ first?: boolean }
 /** `pull` (0..1): how far the star has flown to her, when the push (or the magnet) draws it */
 export interface Star { z: number; lane: number; air: boolean; got: boolean; pull: number }
 export interface Gate {
@@ -111,10 +111,10 @@ export interface Run {
   ex: Exercise | null;
   /** what is still to be learned, which of the two is shown now (the next obstacle of that kind is near), the low obstacles hit one after the other, and the returns that are left (one in a run) */
   tut: { jump: boolean; move: boolean };
+  /** which hand is shown now (the next obstacle of that kind is near), whether the run slows for it (only the lesson of the very first run slows; the return after three hits is the hand alone), and whether the hand alone is asked for */
   tutShow: 'jump' | 'move' | null;
-  /** how many obstacles of each kind were shown with the lesson in this run, and how many are shown at most (two; the return after three hits is one) */
-  tutSeen: { jump: number; move: number };
-  tutMax: { jump: number; move: number };
+  tutSlow: boolean;
+  hint: boolean;
   lowStreak: number;
   retutor: number;
   /** events of this step (the screen reads them for sounds and effects, then clears) */
@@ -202,7 +202,7 @@ export function createRun(o: RunOpts): Run {
     }
     if (must) row.blocks.push({ lane: 0, kind: must });
     for (const b of row.blocks) {
-      obstacles.push({ z, lane: b.lane, kind: b.kind, done: false, v: Math.floor(o.rng() * (b.kind === 'low' ? 6 : 3)) });
+      obstacles.push({ z, lane: b.lane, kind: b.kind, done: false, v: Math.floor(o.rng() * (b.kind === 'low' ? 6 : 3)), ...(must ? { first: true } : {}) });
       // an arc of stars over a low obstacle
       if (b.kind === 'low' && o.rng() < 0.6) for (let i = -1; i <= 1; i++) starsList.push({ z: z + i * 0.9, lane: b.lane, air: true, got: false, pull: 0 });
     }
@@ -227,7 +227,7 @@ export function createRun(o: RunOpts): Run {
   starsList.sort((a, b) => a.z - b.z);
   return {
     o, tune, t: 0, z: 0, x: 0, target: 0, h: 0, jt: -1, jumpBuffer: 0, slowT: 0, squishT: 0, boostT: 0, magnetT: 0, shieldT: 0, speedNow: 0, slowF: 1, boostF: 1,
-    stars: 0, hits: 0, correct: 0, wrong: 0, gatesDone: 0, obstacles, starsList, gates, finishZ, phase: 'run', finishT: 0, caught: false, ex: null, tut: { jump: !!o.tutorial?.jump, move: !!o.tutorial?.move }, tutShow: null, tutSeen: { jump: 0, move: 0 }, tutMax: { jump: 2, move: 2 }, lowStreak: 0, retutor: 1, events: [], nextGate: gates[0],
+    stars: 0, hits: 0, correct: 0, wrong: 0, gatesDone: 0, obstacles, starsList, gates, finishZ, phase: 'run', finishT: 0, caught: false, ex: null, tut: { jump: !!o.tutorial?.jump, move: !!o.tutorial?.move }, tutShow: null, tutSlow: false, hint: false, lowStreak: 0, retutor: 1, events: [], nextGate: gates[0],
   };
 }
 
@@ -332,19 +332,26 @@ export function step(r: Run, dt: number): void {
     const into = (r.z - (g.z - len)) / len;
     if (into > 0 && into < 1.15) zone = lerp(1, T.gateSlow, Math.min(1, into * 2));
   }
-  // learning: the next obstacle of the kind that she has not yet learned is near: the run slows down to meet it, and the screen shows what to do
+  // learning: in the very first run of all, the first low obstacle and the first tall one come slowly, with a hand. That is the only time that the run slows for a lesson.
+  // The return after three hits is the hand alone over the next low obstacle: nothing slows, nothing stops.
   r.tutShow = null;
-  if (r.phase === 'run' && (r.tut.jump || r.tut.move)) {
+  r.tutSlow = false;
+  if (r.phase === 'run' && (r.tut.jump || r.tut.move || r.hint)) {
     for (const ob of r.obstacles) {
       if (ob.done || ob.z < r.z - 0.4) continue;
       if (ob.z - r.z > 12) break;
-      if ((ob.kind === 'low' && r.tut.jump) || (ob.kind === 'high' && r.tut.move)) {
+      if (ob.first && ((ob.kind === 'low' && r.tut.jump) || (ob.kind === 'high' && r.tut.move))) {
         r.tutShow = ob.kind === 'low' ? 'jump' : 'move';
+        r.tutSlow = true;
+        break;
+      }
+      if (ob.kind === 'low' && r.hint) {
+        r.tutShow = 'jump';
         break;
       }
     }
   }
-  const slowTarget = Math.min(zone, r.slowT > 0 ? HIT_SLOW : 1, r.tutShow ? 0.45 : 1);
+  const slowTarget = Math.min(zone, r.slowT > 0 ? HIT_SLOW : 1, r.tutSlow ? 0.45 : 1);
   r.slowF = slowTarget < r.slowF ? slowTarget : Math.min(slowTarget, r.slowF + dt * easeRate(T));
   const boostTarget = r.boostT > 0 ? BOOST : 1;
   r.boostF = boostTarget > r.boostF ? Math.min(boostTarget, r.boostF + dt * 3) : Math.max(boostTarget, r.boostF - (dt * (BOOST - 1)) / RECOVER_T);
@@ -367,10 +374,15 @@ export function step(r: Run, dt: number): void {
 
   // obstacles and stars at her feet
   const lesson = (ob: Obstacle): void => {
-    // an obstacle with the lesson on it is over (hit or passed): after the allowed number the lesson is left for this run
-    const k = ob.kind === 'low' ? 'jump' : 'move';
-    if (!r.tut[k] || r.tutShow !== k) return;
-    if (++r.tutSeen[k] >= r.tutMax[k]) r.tut[k] = false;
+    // the obstacle of the lesson is over (hit or passed): the first-run lesson of its kind is done for ever (told, to be saved); the hand of the return goes
+    if (ob.first) {
+      const k = ob.kind === 'low' ? 'jump' : 'move';
+      if (r.tut[k]) {
+        r.tut[k] = false;
+        r.events.push({ t: 'tutorDone', kind: k });
+      }
+    }
+    if (ob.kind === 'low' && r.hint && r.tutShow === 'jump') r.hint = false;
   };
   for (const ob of r.obstacles) {
     if (ob.z > r.z + 1) break;
@@ -379,16 +391,7 @@ export function step(r: Run, dt: number): void {
       ob.done = true;
       lesson(ob);
       r.events.push({ t: 'cleared', kind: ob.kind, jumped: !!ob.jumped });
-      if (ob.kind === 'low' && ob.jumped) {
-        r.lowStreak = 0;
-        if (r.tut.jump) {
-          r.tut.jump = false;
-          r.events.push({ t: 'tutorDone', kind: 'jump' });
-        }
-      } else if (ob.kind === 'high' && r.tut.move) {
-        r.tut.move = false;
-        r.events.push({ t: 'tutorDone', kind: 'move' });
-      }
+      if (ob.kind === 'low' && ob.jumped) r.lowStreak = 0;
       continue;
     }
     if (ob.done || ob.z < r.z - 0.35) continue;
@@ -403,8 +406,7 @@ export function step(r: Run, dt: number): void {
         // three low obstacles hit one after the other, never jumped: the lesson comes back (once in the run)
         r.retutor--;
         r.lowStreak = 0;
-        r.tut.jump = true;
-        r.tutMax.jump = r.tutSeen.jump + 1;
+        r.hint = true;
         r.events.push({ t: 'retutor' });
       }
       if (r.shieldT > 0) {

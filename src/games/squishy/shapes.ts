@@ -75,8 +75,22 @@ export function loadBackShape(id: string): Promise<Loaded | null> {
   return p;
 }
 
-export async function loadShape(id: string, back = false): Promise<Loaded> {
-  const name = back ? `${id}-back` : id;
+/**
+ * Two optional pictures of an animal running, seen from behind (`shapes/<id>-back-run1.webp` and `-run2.webp`, each with its own part map `maps/<id>-back-run1.png`, made by scripts/squishy-art.py):
+ * the runner game shows them one after the other at the pace of the steps. Both must be there, else null (the runner hops).
+ */
+const runs = new Map<string, Promise<[Loaded, Loaded] | null>>();
+export function loadBackRun(id: string): Promise<[Loaded, Loaded] | null> {
+  let p = runs.get(id);
+  if (!p) {
+    p = Promise.all([loadShape(id, '-back-run1'), loadShape(id, '-back-run2')]).then((a) => a as [Loaded, Loaded], () => null);
+    runs.set(id, p);
+  }
+  return p;
+}
+
+export async function loadShape(id: string, back: boolean | string = false): Promise<Loaded> {
+  const name = typeof back === 'string' ? `${id}${back}` : back ? `${id}-back` : id;
   const [shape, maps] = await Promise.all([loadImage(`${base()}squishy/shapes/${name}.webp`), loadImage(`${base()}squishy/maps/${name}.png`)]);
   const alpha = pixels(shape);
   const map = new Uint8ClampedArray(pixels(maps));

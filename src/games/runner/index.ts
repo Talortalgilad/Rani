@@ -68,7 +68,6 @@ class Chase {
   private paused = false;
   private dead = false;
   private banked = 0;
-  private stepT = 0;
   private qEl!: HTMLElement;
   private starsEl!: HTMLElement;
   private msgEl!: HTMLElement;
@@ -108,7 +107,7 @@ class Chase {
       drawRunner(readyRunner(), [], scale).then((p) => {
         this.painter.sp.back = p.back;
         this.painter.sp.front = p.front;
-        this.painter.setFoot(p.foot.rgb, p.foot.lx);
+        this.painter.setRunFrames(p.run);
       }),
       loadArt(WORLDS[0]).then((a) => {
         if (!this.dead) this.painter.art = a;
@@ -126,6 +125,8 @@ class Chase {
     this.ro = new ResizeObserver(() => this.size());
     this.ro.observe(this.root);
     // a star that has flown to the counter is counted there, and the counter jumps
+    // a quiet thump at each landing of the hop (the hop is drawn by the painter)
+    this.painter.onHop = () => this.c.sound.play('step', 140 + (Math.floor(this.time * 3.5) % 2) * 25);
     this.painter.onArrive = (n) => {
       this.disp += n;
       this.starsEl.textContent = String(this.disp);
@@ -241,7 +242,7 @@ class Chase {
     const p = this.panel;
     p.innerHTML = `${SLIDERS.map((s) => `<label>${s.label}<b data-v="${s.key}"></b><input type="range" min="${s.min}" max="${s.max}" step="${s.step}" data-k="${s.key}"></label>`).join('')}
       <div class="rn-note">מהירות, קפיצה, מעבר מסלול והאטה משפיעים מיד. מרחק בין שערים בריצה הבאה.</div>
-      <div class="rn-row"><button type="button" class="rn-btn" data-copy>העתק ערכים</button><button type="button" class="rn-btn alt" data-reset>ברירת מחדל</button></div>`;
+      <div class="rn-row"><button type="button" class="rn-btn" data-copy>העתק ערכים</button><button type="button" class="rn-btn alt" data-reset>ברירת מחדל</button><button type="button" class="rn-btn alt" data-reset-tut>אפס הדרכה</button></div>`;
     const paint = (): void => {
       p.querySelectorAll<HTMLInputElement>('input[data-k]').forEach((i) => (i.value = String(this.tuning[i.dataset.k as keyof Tuning])));
       p.querySelectorAll<HTMLElement>('b[data-v]').forEach((b) => (b.textContent = String(this.tuning[b.dataset.v as keyof Tuning])));
@@ -258,6 +259,20 @@ class Chase {
       Object.assign(this.tuning, DEFAULT_TUNING);
       this.c.save('tuning', this.tuning);
       paint();
+    });
+    // the lessons of the first run come back (and the little arrows over the obstacles: ten runs again), to try them again
+    p.querySelector('[data-reset-tut]')!.addEventListener('click', (e) => {
+      this.learned = { jump: true, move: true };
+      this.c.save('learned', this.learned);
+      this.runs = 0;
+      this.c.save('runs', 0);
+      this.painter.marks = true;
+      const btn = e.currentTarget as HTMLButtonElement;
+      btn.textContent = 'אופס ✓';
+      window.setTimeout(() => (btn.textContent = 'אפס הדרכה'), 1400);
+      // the next run is made new (the one in front of her stays as it is)
+      this.run = this.newRun();
+      this.shownGate = -1;
     });
     p.querySelector('[data-copy]')!.addEventListener('click', (e) => {
       const btn = e.currentTarget as HTMLButtonElement;
@@ -386,7 +401,7 @@ class Chase {
     if (this.state === 'run' && !this.paused) {
       this.brain?.(r, dt);
       step(r, dt);
-      this.events(dt);
+      this.events();
       if (r.phase === 'done') {
         this.runs++;
         this.c.save('runs', this.runs);
@@ -448,7 +463,7 @@ class Chase {
     }
   }
 
-  private events(dt: number): void {
+  private events(): void {
     const r = this.run;
     const s = this.c.sound;
     for (const e of r.events) {
@@ -481,12 +496,6 @@ class Chase {
       }
     }
     r.events.length = 0;
-    // steps
-    this.stepT -= dt * (r.speedNow / r.tune.speed);
-    if (this.stepT <= 0 && r.jt < 0 && r.phase === 'run') {
-      this.stepT = 0.28;
-      s.play('step', 140 + (Math.floor(this.time * 3.5) % 2) * 25);
-    }
   }
 
   private say(t: string): void {
@@ -569,7 +578,7 @@ class Chase {
         const p = await drawRunner({ ...newSquishy(id), colors: colors ?? originalColors(id) }, [], Math.min(window.devicePixelRatio || 1, 2));
         self.painter.sp.back = p.back;
         self.painter.sp.front = p.front;
-        self.painter.setFoot(p.foot.rgb, p.foot.lx);
+        self.painter.setRunFrames(p.run);
       },
       learned: (j, m) => {
         self.learned = { jump: j, move: m };

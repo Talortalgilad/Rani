@@ -4,7 +4,7 @@
  * The picture from behind: an animal has its own (`shapes/<id>-back.webp` and its part map, made by scripts/squishy-art.py: `loadBackShape`); the nine sweets are the same from
  * behind, so they use the front picture with no face. Until the pictures of the backs exist, an animal cannot run: the prototype runs the ready-made cat (a donut when the pictures are missing).
  */
-import { ANIMALS, loadBackShape, loadShape, originalColors, type Loaded } from '../squishy/shapes';
+import { ANIMALS, loadBackRun, loadBackShape, loadShape, originalColors, type Loaded } from '../squishy/shapes';
 import { newSquishy, type SquishyData } from '../squishy/save';
 import { drawSquishy } from '../squishy/squishy';
 import { anchorOf, place as placeFront, placeBack } from '../../lobby/carnival/dress';
@@ -35,7 +35,7 @@ export async function canRun(d: SquishyData): Promise<boolean> {
  * `scale` is the pixel ratio of the screen (up to 2): the pictures are made 512 px on the long side times it, so that they are as sharp as the gates and the rest (the squishy picture
  * itself is 512 px, and is never made smaller before it is drawn on the screen).
  */
-export async function drawRunner(d: SquishyData = readyRunner(), accessories: string[] = [], scale = 1): Promise<{ back: HTMLCanvasElement; front: HTMLCanvasElement; shape: string; foot: { rgb: [number, number, number]; lx: number } }> {
+export async function drawRunner(d: SquishyData = readyRunner(), accessories: string[] = [], scale = 1): Promise<{ back: HTMLCanvasElement; front: HTMLCanvasElement; shape: string; run: [HTMLCanvasElement, HTMLCanvasElement] | null }> {
   if (!(await canRun(d))) d = fallbackRunner();
   const anchors = anchorOf(`shape:${d.shape}${isAnimal(d.shape) && (await loadBackShape(d.shape)) ? '-back' : ''}`);
   const frontAnchors = anchorOf(`shape:${d.shape}`);
@@ -66,7 +66,9 @@ export async function drawRunner(d: SquishyData = readyRunner(), accessories: st
       }
     }
   };
-  const crop = (loaded: Loaded, face: boolean): HTMLCanvasElement => {
+  /** the pixels that one pixel of the 512 picture is made into: set by the picture from behind, and kept by the two pictures of a run, so that they are the same size */
+  let backK = 0;
+  const crop = (loaded: Loaded, face: boolean, fixedK = 0): HTMLCanvasElement => {
     drawSquishy(g0, loaded, d, face ? { face: 'open' } : { noFace: true, noDecor: true });
     g.clearRect(0, 0, work.width, work.height);
     g.drawImage(big, PADX, PADX);
@@ -87,7 +89,8 @@ export async function drawRunner(d: SquishyData = readyRunner(), accessories: st
     }
     const c = document.createElement('canvas');
     // at least 512 px on the long side, times the pixel ratio of the screen (up to 2)
-    const k = (512 * Math.min(2, Math.max(1, scale))) / Math.max(x1 - x0 + 1, y1 - y0 + 1);
+    const k = fixedK || (512 * Math.min(2, Math.max(1, scale))) / Math.max(x1 - x0 + 1, y1 - y0 + 1);
+    if (!face && !fixedK) backK = k;
     c.width = Math.max(1, Math.round((x1 - x0 + 1) * k));
     c.height = Math.max(1, Math.round((y1 - y0 + 1) * k));
     const cg = c.getContext('2d')!;
@@ -96,26 +99,12 @@ export async function drawRunner(d: SquishyData = readyRunner(), accessories: st
     return c;
   };
   const back = crop(behind, false);
-  // the colour at the bottom of the body (the average of what is opaque in the lowest third), for the paws that are drawn in code
-  const bg = back.getContext('2d')!;
-  const hh = Math.max(1, Math.round(back.height / 3));
-  const px = bg.getImageData(0, back.height - hh, back.width, hh).data;
-  // the colour of the body, not the average (a tail or a belly of another colour would make it muddy): the most common colour, in buckets of 32 levels, then the average inside it
-  const bucket = new Map<number, { n: number; r: number; g: number; b: number }>();
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i + 3] > 200) {
-      const k = ((px[i] >> 5) << 6) | ((px[i + 1] >> 5) << 3) | (px[i + 2] >> 5);
-      const e = bucket.get(k) ?? { n: 0, r: 0, g: 0, b: 0 };
-      e.n++;
-      e.r += px[i];
-      e.g += px[i + 1];
-      e.b += px[i + 2];
-      bucket.set(k, e);
-    }
+  const front2 = crop(front, true);
+  // the two pictures of a run (an animal only, and only if both are there): no accessories on them yet
+  let run: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
+  if (isAnimal(d.shape) && accessories.length === 0) {
+    const frames = await loadBackRun(d.shape);
+    if (frames) run = [crop(frames[0], false, backK), crop(frames[1], false, backK)];
   }
-  let top: { n: number; r: number; g: number; b: number } | null = null;
-  for (const e of bucket.values()) if (!top || e.n > top.n) top = e;
-  const rgb: [number, number, number] = top ? [top.r / top.n, top.g / top.n, top.b / top.n] : [200, 160, 120];
-  // where the paws stand: an animal sits on its hind legs (a little further apart), the sweets have no legs
-  return { back, front: crop(front, true), shape: d.shape, foot: { rgb, lx: isAnimal(d.shape) ? 0.3 : 0.36 } };
+  return { back, front: front2, shape: d.shape, run };
 }

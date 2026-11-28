@@ -460,23 +460,28 @@ def back():
     if not sh:
         print('no "backs" in squishy-art.json')
         return
+    # the optional pictures of a run (two frames of every animal from behind, 3x3 sheets in the same order): "backRun1" and "backRun2" in squishy-art.json -> <id>-back-run1.webp, <id>-back-run2.webp
+    sheets = [(sh, '-back')] + [(DATA[f'backRun{n}'], f'-back-run{n}') for n in (1, 2) if DATA.get(f'backRun{n}')]
     spec = importlib.util.spec_from_file_location('art', os.path.join(os.path.dirname(__file__), 'english-art.py'))
     art = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(art)
     from rembg import new_session
     session = new_session('u2net')
-    img = Image.open(RAW + sh['file']).convert('RGB')
-    objs = art.find_objects(np.array(img), len(sh['order']), 3, None)
-    assert len(objs) == len(sh['order']), (sh['file'], len(objs))
-    for box, name in zip(objs, sh['order']):
-        cut_shape(art, name, img, box, session).save(f'public/squishy/shapes/{name}-back.webp', 'WEBP', quality=90, method=6, exact=True)
-    print(sh['file'], len(objs), flush=True)
+    for sh, suffix in sheets:
+        img = Image.open(RAW + sh['file']).convert('RGB')
+        objs = art.find_objects(np.array(img), len(sh['order']), 3, None)
+        assert len(objs) == len(sh['order']), (sh['file'], len(objs))
+        for box, name in zip(objs, sh['order']):
+            cut_shape(art, name, img, box, session).save(f'public/squishy/shapes/{name}{suffix}.webp', 'WEBP', quality=90, method=6, exact=True)
+        print(sh['file'], suffix, len(objs), flush=True)
 
 
 def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps', parts_json='src/games/squishy/parts.json'):
     info = json.load(open(parts_json))
-    for name, m in info.items():
-        path = f'{shapes_dir}/{name}-back.webp'
+    # the picture from behind and the optional two of a run (for those the parts are found by colour only: the hand-set seeds and zones are for the standing picture)
+    todo = [(name, m, suffix) for name, m in info.items() for suffix in ('-back', '-back-run1', '-back-run2')]
+    for name, m, suffix in todo:
+        path = f'{shapes_dir}/{name}{suffix}.webp'
         if not os.path.exists(path):
             continue
         rgba = np.array(Image.open(path).convert('RGBA'))
@@ -487,7 +492,7 @@ def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps
         inner = ndi.binary_erosion(a > 200, iterations=3)
         allowed = BACK_PARTS.get(name, list(range(1, len(m['colors']) + 1)))
         f = np.dstack([lab[:, :, 0] * lw, lab[:, :, 1], lab[:, :, 2]])
-        if name in BACK_SEEDS:
+        if name in BACK_SEEDS and suffix == '-back':
             # by hand: one colour per seed (the median of a small patch), every pixel to the part of the nearest seed
             sc, sl = [], []
             for part, pts in BACK_SEEDS[name].items():
@@ -496,7 +501,7 @@ def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps
                     sl.append(part)
             sc, sl = np.array(sc), np.array(sl)
             dist = ((f.reshape(-1, 1, 3) - sc[None]) ** 2).sum(-1)
-            for part, boxes in BACK_ZONES.get(name, {}).items():
+            for part, boxes in (BACK_ZONES.get(name, {}) if suffix == '-back' else {}).items():
                 zone = np.zeros(a.shape, bool)
                 for (x0, y0, x1, y1) in boxes:
                     zone[y0:y1, x0:x1] = True
@@ -524,7 +529,7 @@ def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps
                         if len(around):
                             full[comp] = np.bincount(around).argmax()
         # thin strips of the body colour inside the zone of another part (the seam of the ear and the head) are that part too: a part must be one clean area
-        for part, boxes in BACK_ZONES.get(name, {}).items():
+        for part, boxes in (BACK_ZONES.get(name, {}) if suffix == '-back' else {}).items():
             zone = np.zeros(a.shape, bool)
             for (x0, y0, x1, y1) in boxes:
                 zone[y0:y1, x0:x1] = True
@@ -555,11 +560,11 @@ def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps
         edge = (a > 0) & ~core
         shade[edge] = shade[near[0][edge], near[1][edge]]
         spec[edge] = spec[near[0][edge], near[1][edge]]
-        Image.fromarray(np.dstack([full.astype(np.uint8), np.clip(shade * 100, 0, 255).astype(np.uint8), (spec * 255).astype(np.uint8)]), 'RGB').save(f'{maps_dir}/{name}-back.png', optimize=True)
+        Image.fromarray(np.dstack([full.astype(np.uint8), np.clip(shade * 100, 0, 255).astype(np.uint8), (spec * 255).astype(np.uint8)]), 'RGB').save(f'{maps_dir}/{name}{suffix}.png', optimize=True)
         areas = [int((full == p).sum()) for p in range(1, n + 1)]
         tot = max(sum(areas), 1)
         miss = [p for p in allowed if areas[p - 1] / tot < 0.004]
-        print(f"{name}-back  {n} parts, shares {[round(x / tot, 3) for x in areas]}" + (f"  NOT MATCHED (almost nothing found): parts {miss}" if miss else ''), flush=True)
+        print(f"{name}{suffix}  {n} parts, shares {[round(x / tot, 3) for x in areas]}" + (f"  NOT MATCHED (almost nothing found): parts {miss}" if miss else ''), flush=True)
 
 
 if __name__ == '__main__':

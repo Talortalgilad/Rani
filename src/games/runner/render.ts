@@ -235,10 +235,11 @@ export class Painter {
   onArrive: ((n: number) => void) | null = null;
   private W = 360;
   private H = 740;
-  /** the paws of the runner (see `setFoot`), where they stand (the share of the body width from the middle), the last sign of the step, where the squishy's hand is on the screen, where Shovi is */
-  private foot: HTMLCanvasElement | null = null;
-  private footLx = 0.32;
+  /** the hop (its phase 0..1), the two pictures of a run if there are (set by `setRunFrames`), the last sign of the step of those, a call at each landing (for the sound), where the squishy's hand is on the screen, where Shovi is */
+  private hopU = 0;
+  private runFrames: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
   private prevSin = 0;
+  onHop: (() => void) | null = null;
   private catHand = { x: 0, y: 0 };
   private shoviPos: { x: number; y: number; h: number; w: number } | null = null;
   /** the little arrows over the obstacles (the first ten runs) */
@@ -877,41 +878,13 @@ export class Painter {
     g.restore();
   }
 
-  /** the feet of the runner (drawn in code): the colour of the body a little darker, two little round paws with a shade of their own */
-  setFoot(rgb: [number, number, number], lx: number): void {
-    const c = document.createElement('canvas');
-    c.width = 96;
-    c.height = 60;
-    const g = c.getContext('2d')!;
-    const dark = (k: number): string => `rgb(${Math.round(rgb[0] * k)},${Math.round(rgb[1] * k)},${Math.round(rgb[2] * k)})`;
-    // a little darker than the body, lit from the upper left, with a darker rim and a dark underside where it meets the floor
-    const grad = g.createRadialGradient(36, 20, 4, 48, 32, 44);
-    grad.addColorStop(0, dark(0.98));
-    grad.addColorStop(0.55, dark(0.8));
-    grad.addColorStop(1, dark(0.55));
-    g.fillStyle = grad;
-    g.beginPath();
-    g.ellipse(48, 32, 42, 25, 0, 0, 7);
-    g.fill();
-    g.strokeStyle = dark(0.4);
-    g.globalAlpha = 0.55;
-    g.lineWidth = 3;
-    g.stroke();
-    g.globalAlpha = 0.35;
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.ellipse(34, 20, 14, 7, -0.3, 0, 7);
-    g.fill();
-    // two small toes
-    g.globalAlpha = 0.22;
-    g.fillStyle = dark(0.4);
-    for (const tx of [38, 58]) {
-      g.beginPath();
-      g.ellipse(tx, 46, 6, 3.5, 0, 0, 7);
-      g.fill();
-    }
-    this.foot = c;
-    this.footLx = lx;
+  /**
+   * The runner hops, like a toy on a spring (there are no legs): about 2.5 hops a second at the usual speed (9 units a second), more when it is faster. In the air it is stretched tall (more going up), at the
+   * landing it is squashed wide and springs back a little (a damped spring), and it leans forward a little all the time. A puff of dust at each landing; the shadow shrinks in the air.
+   * When the pictures of a run (two frames of an animal from behind, optional: `setRunFrames`) are there, they are shown one after the other at the pace of the steps instead.
+   */
+  setRunFrames(frames: [HTMLCanvasElement, HTMLCanvasElement] | null): void {
+    this.runFrames = frames;
   }
 
   private player(r: Run, W: number, H: number, laneW: number, yF: number, camX: number, time: number, reduced: boolean, dt: number, warm: boolean): void {
@@ -923,25 +896,33 @@ export class Painter {
     const seq = celebrating && r.caught;
     // when she turns round: at the line she turns at once; when Shovi is caught, after the balloons have flown to her
     const turned = celebrating && (seq ? t >= 2.0 : t > 0.9);
-    const img = turned ? this.sp.front : this.sp.back;
     const T = r.tune;
     this.dizzy = Math.max(0, this.dizzy - dt);
     this.landSquash = Math.max(0, this.landSquash - dt);
     const moving = !warm && r.phase === 'run' && r.speedNow > 0.1;
-    // the steps: the phase goes round faster with the speed; a step is planted every time that sin crosses zero
-    let step = false;
-    if (!reduced) {
-      if (moving || warm) {
-        this.runPhase += dt * (warm ? 11 : Math.max(3, r.speedNow * 1.2));
-        const sn = Math.sin(this.runPhase);
-        step = (sn >= 0) !== (this.prevSin >= 0);
-        this.prevSin = sn;
-      }
+    // the hop: the phase of a hop goes round faster with the speed (2.5 a second at the usual one); the first 68% of it is the air, then the landing and the spring
+    const HOP_AIR = 0.68;
+    let landed = false;
+    let hopU = 0;
+    let hopH = 0;
+    let springS = 0;
+    const rate = warm ? 3.2 : Math.max(1.2, Math.min(4.6, 2.5 * (r.speedNow / 9)));
+    if (!reduced && (moving || warm) && r.jt < 0) {
+      const before = this.hopU;
+      this.hopU += dt * rate;
+      if (before < HOP_AIR && this.hopU >= HOP_AIR) landed = true;
+      if (this.hopU >= 1) this.hopU -= Math.floor(this.hopU);
+    } else if (reduced || !(moving || warm)) {
+      this.hopU = 0;
     }
-    const sin = Math.sin(this.runPhase);
-    const b = Math.abs(sin);
-    const airborne = r.jt >= 0;
-    let sx = 1, sy = 1, hop = 0, tilt = 0;
+    hopU = this.hopU;
+    if (hopU < HOP_AIR) hopH = 4 * (hopU / HOP_AIR) * (1 - hopU / HOP_AIR);
+    else {
+      // the spring after the landing: a damped cosine, in seconds
+      const tau = ((hopU - HOP_AIR) / rate);
+      springS = Math.exp(-9 * tau) * Math.cos(18 * tau);
+    }
+    let sx = 1, sy = 1, hop = 0, tilt = 0, forward = 0;
     if (!reduced) {
       const want = warm ? 0 : (r.target - r.x) * 0.24;
       this.lean += (want - this.lean) * Math.min(1, dt * 14);
@@ -951,8 +932,8 @@ export class Painter {
         const u = r.squishT / 0.45;
         sy = 1 - 0.45 * Math.sin(u * Math.PI);
         sx = 1 + 0.35 * Math.sin(u * Math.PI);
-      } else if (airborne) {
-        // stretched in the jump (more going up)
+      } else if (r.jt >= 0) {
+        // the real jump over an obstacle: stretched tall (more going up)
         const rising = r.jt / T.jumpTime < 0.5;
         sy = rising ? 1.2 : 1.08;
         sx = 1 / Math.sqrt(sy);
@@ -961,11 +942,19 @@ export class Painter {
         sy = 1 - 0.24 * k;
         sx = 1 + 0.2 * k;
       } else if (moving || warm) {
-        // the steps: the body is up clearly in the air of a step, leans to the side of the foot that is in front, and is squashed where the foot lands
-        hop = b * hC * (warm ? 0.2 : 0.17);
-        sy = 0.9 + 0.13 * b + (warm ? 0.03 : 0);
-        sx = 1.09 - 0.11 * b;
-        tilt += -sin * (warm ? 0.05 : 0.07);
+        if (hopU < HOP_AIR) {
+          // stretched in the air, most on the way up
+          const e = Math.sin((Math.PI * hopU) / HOP_AIR);
+          const up = hopU < HOP_AIR / 2 ? 1 : 0.55;
+          sy = 1 + 0.17 * e * up;
+          sx = 1 / Math.sqrt(sy);
+          hop = hopH * hC * (warm ? 0.3 : 0.26);
+        } else {
+          // squashed wide at the landing, and back with a small overshoot
+          sy = 1 - 0.2 * springS;
+          sx = 1 / Math.sqrt(sy);
+        }
+        forward = 0.05;
       }
     } else if (r.squishT > 0) {
       sy = 0.7;
@@ -977,14 +966,29 @@ export class Painter {
         if (t >= 2.0 && t < 3.0) hop = Math.abs(Math.sin((t - 2.0) * 7.5)) * hC * 0.42;
         else if (t >= 3.0) hop = Math.abs(Math.sin((t - 3.0) * 6)) * hC * 0.12 * Math.max(0, 1 - (t - 3.0) * 1.5);
       } else if (t > 1) hop = Math.abs(Math.sin(time * 6)) * hC * 0.25;
-      if (celebrating && hop > 0.1 * hC) {
+      if (hop > 0.1 * hC) {
         sy = 1.04;
         sx = 0.97;
       }
     }
+    // the picture: the front one in the joy; from behind otherwise (the two frames of a run, if there are any, at the pace of the steps)
+    let img: HTMLCanvasElement | null = turned ? this.sp.front : this.sp.back;
+    let frameK = 1;
+    if (!turned && this.runFrames && moving && r.jt < 0 && !reduced) {
+      if (this.runPhase === 0 && this.prevSin === 0) this.prevSin = 1;
+      this.runPhase += dt * Math.max(3, r.speedNow * 1.2);
+      const k = Math.sin(this.runPhase) >= 0 ? 0 : 1;
+      img = this.runFrames[k];
+      if (this.sp.back) frameK = img.height / this.sp.back.height;
+      sy = 1;
+      sx = 1;
+      hop = 0;
+      landed = (Math.sin(this.runPhase) >= 0) !== (this.prevSin >= 0);
+      this.prevSin = Math.sin(this.runPhase);
+    }
     const lift = r.h * hC * 1.25;
-    // the shadow: smaller and paler the higher she is (in a jump, or in the air of a step)
-    const air = Math.min(1, Math.max(r.h / Math.max(0.1, T.jumpHeight), hop / (0.17 * hC)));
+    // the shadow: smaller and paler the higher she is (in a jump, or in a hop)
+    const air = Math.min(1, Math.max(r.h / Math.max(0.1, T.jumpHeight), hop / (0.26 * hC)));
     g.fillStyle = `rgba(0,0,0,${(0.27 - 0.14 * air).toFixed(3)})`;
     g.beginPath();
     g.ellipse(x, yF + 4, hC * 0.38 * (1 - 0.38 * air), hC * 0.09 * (1 - 0.38 * air), 0, 0, 7);
@@ -996,47 +1000,22 @@ export class Painter {
       return;
     }
     const asp = img.width / img.height;
-    const h = hC * sy;
-    const w = hC * asp * sx;
+    const h = hC * sy * frameK * (1 - forward * 0.6);
+    const w = hC * frameK * asp * sx * (this.runFrames && img !== this.sp.back && img !== this.sp.front ? 1 : 1);
     const by = yF - lift - hop; // where the body stands now
-    // the feet: behind the body, so that only the lower half shows below it; one forward and up while the other is back and down; tucked up in a jump, spread at the landing
-    if (this.foot && !turned) {
-      const fw = hC * 0.34, fh = fw * 0.62;
-      for (let i = 0; i < 2; i++) {
-        const s = i === 0 ? sin : -sin; // s > 0: this foot is back (down), s < 0: forward (up)
-        let fx = x + (i === 0 ? -1 : 1) * (0.5 - this.footLx) * w * (0.5 / 0.5) * 1.0;
-        let fy = by - fh * 0.15;
-        let sc2 = 1;
-        if (!reduced) {
-          if (airborne) {
-            fy -= 0.2 * hC;
-            fx = x + (fx - x) * 0.7;
-            sc2 = 0.85;
-          } else if (this.landSquash > 0) {
-            const k = this.landSquash / 0.18;
-            fx = x + (fx - x) * (1 + 0.3 * k);
-            sc2 = 1 + 0.15 * k;
-            fy += 0.03 * hC * k;
-          } else if (moving || warm) {
-            fy += s * 0.09 * hC - Math.max(0, -s) * 0.05 * hC;
-            sc2 = 1 - Math.max(0, -s) * 0.12;
-          }
-        }
-        const ph = this.foot;
-        g.drawImage(ph, fx - (fw * sc2) / 2, fy - (fh * sc2) / 2, fw * sc2, fh * sc2);
-        // a puff of dust behind each step
-        if (step && !reduced && this.fx.q > 0 && !airborne && s > 0) {
-          for (let n = this.fx.amount(3); n > 0; n--) this.fx.spawn(K.dust, fx + (Math.random() - 0.5) * fw * 0.6, yF + 2, (Math.random() - 0.5) * 60, 25 + Math.random() * 40, 0.4, 5 + Math.random() * 4);
-        }
-      }
-    }
     g.save();
     g.translate(x, by);
+    // a forward lean seen from behind: a little narrower at the top (the head goes away from us)
     if (tilt) g.rotate(tilt);
     g.drawImage(img, -w / 2, -h, w, h);
     g.restore();
     this.catHand.x = x + w * 0.3;
     this.catHand.y = by - h * 0.42;
+    // a puff of dust at each landing
+    if (landed && !reduced) {
+      this.onHop?.();
+      if (this.fx.q > 0) for (let n = this.fx.amount(5); n > 0; n--) this.fx.spawn(K.dust, x + (Math.random() - 0.5) * hC * 0.6, yF + 2, (Math.random() - 0.5) * 140, 15 + Math.random() * 35, 0.45, 5 + Math.random() * 5);
+    }
     // the sparks behind her, one after the other
     if (!reduced && moving && this.fx.q > 0) {
       this.trailT -= dt;

@@ -362,6 +362,56 @@ describe('the lessons of the first run', () => {
   });
 });
 
+describe('the lesson slows the run once, ever', () => {
+  it('only the first low obstacle and the first tall one of the first run slow the run; whatever she does with them, after them nothing slows for a lesson', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const { run } = make(seed, {}, 2, { jump: true, move: true });
+      const slowAt: number[] = [];
+      const done: string[] = [];
+      while (run.phase !== 'done' && run.t < 120) {
+        const ob = run.obstacles.find((o) => !o.done && o.z > run.z - 0.4);
+        step(run, 1 / 60);
+        if (run.tutSlow) {
+          expect(ob?.first, `seed ${seed}`).toBe(true);
+          slowAt.push(run.t);
+        }
+        for (const e of run.events) if (e.t === 'tutorDone') done.push(e.kind);
+        run.events.length = 0;
+      }
+      // both lessons ended (told once each, to be saved), and the slowing happened only before the second one
+      expect(done.sort()).toEqual(['jump', 'move']);
+      expect(run.tut).toEqual({ jump: false, move: false });
+      expect(slowAt.length).toBeGreaterThan(0);
+    }
+  });
+  it('the return after three low obstacles hit is the hand alone over the next low obstacle: nothing slows for it', () => {
+    let hands = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const { run } = make(seed);
+      let returned = false;
+      while (run.phase !== 'done' && run.t < 120) {
+        step(run, 1 / 60);
+        expect(run.tutSlow).toBe(false);
+        if (run.hint && run.tutShow === 'jump') hands++;
+        for (const e of run.events) if (e.t === 'retutor') returned = true;
+        run.events.length = 0;
+      }
+      if (returned) expect(run.retutor).toBe(0);
+    }
+    expect(hands).toBeGreaterThan(0);
+  });
+  it('a gate still slows the run', () => {
+    const { run } = make(2);
+    let slowest = 9;
+    while (run.phase !== 'done' && run.t < 120) {
+      step(run, 1 / 60);
+      if (run.nextGate && run.nextGate.z - run.z < 8 && run.slowT === 0) slowest = Math.min(slowest, run.speedNow);
+      run.events.length = 0;
+    }
+    expect(slowest).toBeLessThan(run.tune.speed * 0.7);
+  });
+});
+
 describe('the sizes of the obstacles', () => {
   it('a low obstacle is half of the squishy or less and a tall one is well above it', () => {
     for (const o of LOW) expect(o.h, o.id).toBeLessThanOrEqual(0.5);
