@@ -4,6 +4,7 @@ import { activeLevel, recordAnswer } from '../../math/adaptive';
 import { createGenerator, type Question } from '../../math/generator';
 import { getState } from '../../storage';
 import type { GameContext, GameModule } from '../types';
+import { loadArt, WORLDS } from './art';
 import { drawRunner } from './character';
 import { createRun, gateCount, jump, move, step, type Run } from './engine';
 import { Painter, makeSprites } from './render';
@@ -58,6 +59,8 @@ class Chase {
   private panel!: HTMLElement;
   private reduced = false;
   private shownGate = -1;
+  /** the time of `draw` (ms, a running average): for measuring on a slow device */
+  private drawMsAvg = 0;
   private qOn = false;
   /** for the tests of the browser (dev only): what the screen recognised, how fast it drew, a player who plays by itself */
   gestures: Gesture[] = [];
@@ -77,6 +80,10 @@ class Chase {
     void drawRunner().then((p) => {
       this.painter.sp.back = p.back;
       this.painter.sp.front = p.front;
+    });
+    // the pictures of the world are loaded after the first frame (until then the plain shapes are drawn)
+    void loadArt(WORLDS[0]).then((a) => {
+      if (!this.dead) this.painter.art = a;
     });
     this.size();
     this.ro = new ResizeObserver(() => this.size());
@@ -324,7 +331,9 @@ class Chase {
     this.hud();
     this.painter.flash = Math.max(0, this.painter.flash - dt * 2.5);
     this.g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const t0 = performance.now();
     this.painter.draw(r, this.W, this.H, this.time, this.reduced, dt, this.state === 'count');
+    this.drawMsAvg += (performance.now() - t0 - this.drawMsAvg) * 0.05;
   }
 
   /** a phone that cannot keep 50 frames a second gets fewer particles first, then a coarser picture (the canvas is smaller, the screen stretches it): 1.25x, then 1x */
@@ -424,7 +433,7 @@ class Chase {
     this.root.remove();
   }
   /** for the browser tests */
-  get api(): { run: Run; tuning: Tuning; gestures: Gesture[]; fps(): number; worst(): number; begin(): void; again(): void; setBrain(f: ((r: Run, dt: number) => void) | null): void; act(g: Gesture): void; state(): string; gates: number } {
+  get api(): { run: Run; tuning: Tuning; gestures: Gesture[]; fps(): number; worst(): number; begin(): void; again(): void; setBrain(f: ((r: Run, dt: number) => void) | null): void; act(g: Gesture): void; state(): string; gates: number; drawMs(): number; particles(q: number): void; scale(): number } {
     const self = this;
     return {
       get run() { return self.run; },
@@ -443,6 +452,9 @@ class Chase {
       },
       begin: () => self.begin(),
       act: (g) => self.act(g),
+      drawMs: () => self.drawMsAvg,
+      particles: (q) => (self.painter.fx.q = q),
+      scale: () => self.dpr,
       again: () => self.again(),
       setBrain: (b) => (self.brain = b),
       state: () => self.state,

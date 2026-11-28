@@ -110,3 +110,23 @@ export function fitProblems(id: string, a: Anchor): string[] {
   if (['crown', 'flowercrown', 'partyhat', 'chefhat', 'bow'].includes(id) && B > a.eyeY - 0.03) out.push('low on the face');
   return out;
 }
+
+/** seen from behind (the runner game): no face, so no glasses; the medal hangs on the chest */
+export const BACK_HIDDEN = ['glasses', 'sunglasses', 'medal'];
+/**
+ * Where an accessory goes on the picture of an animal from BEHIND (its anchors: `shape:<id>-back`). Hats, crowns and bows sit on the head as on the front; the scarf is the band round the neck.
+ * The cape is different: from behind it hangs over the back, in FRONT of the body, from the shoulders to just above the feet, as wide as the body (the front one is behind the body and peeks out at the sides).
+ */
+export function placeBack(id: string, a: Anchor): Place | null {
+  if (BACK_HIDDEN.includes(id)) return null;
+  if (id === 'cape') {
+    const box = ACC_BOX.cape;
+    const top = a.top + 0.3 * (a.bottom - a.top);
+    const width = 0.96 * (a.right - a.left);
+    const bySize = width / (box.r - box.l);
+    const byFeet = (a.bottom - 0.04 - top) / (box.b - box.t);
+    const s = Math.max(0.15, Math.min(bySize, byFeet));
+    return { u: (a.left + a.right) / 2, v: top - (box.t - 0.5) * s, s };
+  }
+  return place(id, a);
+}

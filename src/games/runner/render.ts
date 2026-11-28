@@ -4,6 +4,7 @@
  */
 import { LOW_H, VIEW, type Gate, type Run, type RunEvent } from './engine';
 import { Fx, K } from './fx';
+import { DECOR, LOW, TALL, WORLDS, type Art, type World } from './art';
 
 /** the camera: the focal length (units), where the horizon is, and where her feet stand (shares of the height) */
 const F = 6.5;
@@ -200,11 +201,11 @@ export function makeBackground(w: number, h: number): HTMLCanvasElement {
 
 /** a light fog on the horizon: it hides the far end of the road, drawn over the road (before the things near her) */
 export function makeFog(w: number, h: number): HTMLCanvasElement {
-  const bh = Math.round(h * 0.16);
+  const bh = Math.round(h * 0.1);
   const [c, g] = mk(w, bh);
   const grad = g.createLinearGradient(0, 0, 0, bh);
   grad.addColorStop(0, 'rgba(235,248,255,0)');
-  grad.addColorStop(0.45, 'rgba(235,248,255,.7)');
+  grad.addColorStop(0.45, 'rgba(235,248,255,.32)');
   grad.addColorStop(1, 'rgba(235,248,255,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, w, bh);
@@ -217,6 +218,12 @@ export class Painter {
   readonly sp: Sprites;
   private bg: HTMLCanvasElement | null = null;
   private bgKey = '';
+  /** the pictures (null until they are loaded: the plain shapes are drawn) and the world that is drawn */
+  art: Art | null = null;
+  world: World = WORLDS[0];
+  private hzPx = 0;
+  /** Shovi's face for a moment after a gate: laughs at a mistake, surprised at a right one */
+  private react: { kind: 'laugh' | 'surprised'; t: number } | null = null;
   private fog: HTMLCanvasElement | null = null;
   private items: Item[] = [];
   private nItems = 0;
@@ -255,7 +262,10 @@ export class Painter {
     } else if (e.t === 'star') {
       if (reduced || !this.onArrive) this.onArrive?.(1);
       else this.fx.spawn(K.fly, x, yF - hC * 0.6, 0, 0, 0.55, 30, 0, this.W / 2, 36);
-    } else if (e.t === 'gate' && e.ok && !reduced) this.fx.celebrate(this.W / 2, this.H * 0.46, Math.random);
+    } else if (e.t === 'gate') {
+      this.react = { kind: e.ok ? 'surprised' : 'laugh', t: 1.1 };
+      if (e.ok && !reduced) this.fx.celebrate(this.W / 2, this.H * 0.46, Math.random);
+    }
     else if (e.t === 'hit' && !e.shielded && !reduced) this.dizzy = 1;
   }
 
@@ -263,16 +273,35 @@ export class Painter {
     const g = this.g;
     this.W = W;
     this.H = H;
-    const key = `${W}x${H}`;
+    const bgIm = this.art?.bg[this.world.id];
+    const key = `${W}x${H}${bgIm ? 'a' : ''}`;
     if (key !== this.bgKey || !this.bg) {
-      this.bg = makeBackground(W, H);
+      if (bgIm) {
+        // the picture of the world, covering the screen: its horizon is the horizon of the road
+        const s = Math.max(W / bgIm.naturalWidth, H / bgIm.naturalHeight);
+        const dw = bgIm.naturalWidth * s, dh = bgIm.naturalHeight * s;
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const cg = c.getContext('2d', { alpha: false })!;
+        cg.fillStyle = this.world.ground;
+        cg.fillRect(0, 0, W, H);
+        const y0 = -(dh - H) / 2;
+        cg.drawImage(bgIm, (W - dw) / 2, y0, dw, dh);
+        this.bg = c;
+        this.hzPx = y0 + this.world.hz * dh;
+      } else {
+        this.bg = makeBackground(W, H);
+        this.hzPx = H * HORIZON;
+      }
       this.fog = makeFog(W, H);
       this.bgKey = key;
       this.W = W;
       this.H = H;
     }
     g.drawImage(this.bg, 0, 0);
-    const yH = H * HORIZON;
+    const yH = this.hzPx || H * HORIZON;
+    const art = this.art;
     const yF = H * FEET;
     const cx = W / 2;
     const laneW = W * LANE_FRAC;
@@ -286,10 +315,11 @@ export class Painter {
     const xAt = (lane: number, d: number): number => cx + (lane - camX) * laneW * this.p(d);
 
     // the road in bands that run toward her: the road and the grass are drawn once in their light colour, and only the dark bands are drawn on top
-    g.fillStyle = '#f0cb78';
+    const FAR = 400;
+    g.fillStyle = art ? this.world.road[0] : '#f0cb78';
     g.beginPath();
-    g.moveTo(xAt(-1.5, VIEW), yAt(VIEW));
-    g.lineTo(xAt(1.5, VIEW), yAt(VIEW));
+    g.moveTo(xAt(-1.5, FAR), yAt(FAR));
+    g.lineTo(xAt(1.5, FAR), yAt(FAR));
     g.lineTo(xAt(1.5, -F * 0.8), yAt(-F * 0.8));
     g.lineTo(xAt(-1.5, -F * 0.8), yAt(-F * 0.8));
     g.closePath();
@@ -303,9 +333,11 @@ export class Painter {
       const y0 = yAt(Math.min(d1, VIEW));
       const y1 = yAt(Math.max(d0, -F * 0.8));
       if (y1 <= y0) continue;
-      g.fillStyle = '#74c866';
-      g.fillRect(0, y0, W, y1 - y0 + 1);
-      g.fillStyle = '#f4d58d';
+      if (!art) {
+        g.fillStyle = '#74c866';
+        g.fillRect(0, y0, W, y1 - y0 + 1);
+      }
+      g.fillStyle = art ? this.world.road[1] : '#f4d58d';
       g.beginPath();
       g.moveTo(xAt(-1.5, d1), y0);
       g.lineTo(xAt(1.5, d1), y0);
@@ -315,11 +347,11 @@ export class Painter {
       g.fill();
     }
     // the lines between the lanes
-    g.strokeStyle = 'rgba(255,255,255,.7)';
+    g.strokeStyle = art ? this.world.line : 'rgba(255,255,255,.7)';
     g.lineWidth = 3;
     for (const l of [-0.5, 0.5]) {
       g.beginPath();
-      g.moveTo(xAt(l, VIEW), yAt(VIEW));
+      g.moveTo(xAt(l, FAR), yAt(FAR));
       g.lineTo(xAt(l, -F * 0.8), yAt(-F * 0.8));
       g.stroke();
     }
@@ -329,14 +361,16 @@ export class Painter {
       if (d < -F * 0.5) continue;
       const n = Math.floor((r.z + d) / 6 + 0.5);
       const side = n % 2 === 0 ? -1 : 1;
-      const sprite = this.sp.decor[((n % 3) + 3) % 3];
+      const k9 = (((n * 5) % 9) + 9) % 9;
       const sc = this.p(d);
-      const w = laneW * 0.75 * sc;
-      const h = (w * sprite.height) / sprite.width;
-      g.drawImage(sprite, xAt(side * (2.6 + (((n * 7) % 3) * 0.35)), d) - w / 2, yAt(d) - h, w, h);
+      const sprite = (art && art.items[DECOR[k9].id]) || this.sp.decor[((n % 3) + 3) % 3];
+      // the pictures are as tall as a thing of the side of the road should be (in lanes); the plain shapes are small
+      const h = art ? DECOR[k9].h * laneW * sc : (laneW * 0.75 * sc * sprite.height) / sprite.width;
+      const w = (h * sprite.width) / sprite.height;
+      g.drawImage(sprite, xAt(side * (2.7 + (((n * 7) % 3) * 0.3)), d) - w / 2, yAt(d) - h, w, h);
     }
-    // the edges: a pole every few units
-    for (let k = 0; k * 4 - (r.z % 4) < VIEW; k++) {
+    // the edges: a pole every few units (the plain look)
+    if (!art) for (let k = 0; k * 4 - (r.z % 4) < VIEW; k++) {
       const d = k * 4 - (r.z % 4);
       for (const s of [-1.8, 1.8]) {
         const x = xAt(s, d);
@@ -403,20 +437,23 @@ export class Painter {
       const y = yAt(d);
       if (x.kind === 0) {
         const o = r.obstacles[x.i];
-        const w = laneW * 0.8 * sc;
-        const h = w * (LOW_H / 0.8) * 1.05;
-        g.drawImage(this.sp.crate, xAt(o.lane, d) - w / 2, y - h, w, h);
+        const pic = art && art.items[LOW[o.v % LOW.length].id];
+        const w = laneW * (pic ? LOW[o.v % LOW.length].w : 0.8) * sc;
+        const h = pic ? (w * pic.height) / pic.width : w * (LOW_H / 0.8) * 1.05;
+        g.drawImage(pic || this.sp.crate, xAt(o.lane, d) - w / 2, y - h, w, h);
       } else if (x.kind === 1) {
         const o = r.obstacles[x.i];
-        const w = laneW * 0.7 * sc;
-        const h = w * (256 / 96);
-        g.drawImage(this.sp.pillar, xAt(o.lane, d) - w / 2, y - h, w, h);
+        const pic = art && art.items[TALL[o.v % TALL.length].id];
+        const w = laneW * (pic ? TALL[o.v % TALL.length].w : 0.7) * sc;
+        const h = pic ? (w * pic.height) / pic.width : w * (256 / 96);
+        g.drawImage(pic || this.sp.pillar, xAt(o.lane, d) - w / 2, y - h, w, h);
       } else if (x.kind === 2) {
         const s = r.starsList[x.i];
         const w = laneW * 0.4 * sc;
         const lift = (s.air ? 0.95 : 0.3) * laneW * 0.55 * sc;
         const bob = reduced ? 0 : Math.sin(time * 5 + s.z) * 3 * sc;
-        g.drawImage(this.sp.star, xAt(s.lane, d) - w / 2, y - lift - w / 2 + bob, w, w);
+        const sprite = (art && art.items.star) || this.sp.star;
+        g.drawImage(sprite, xAt(s.lane, d) - w / 2, y - lift - w / 2 + bob, w, w * (sprite.height / sprite.width));
       } else if (x.i < 0) {
         this.shovi(xAt(Math.sin(time * 2) * 0.35, d), y, sc, time, caught, r);
       } else {
@@ -442,6 +479,7 @@ export class Painter {
     }
     this.player(r, W, H, laneW, yF, camX, time, reduced, dt, warm);
     this.labels(r, W, H, laneW, camX, time);
+    if (this.react) this.react.t -= dt;
     this.fx.update(dt);
     this.fx.draw(g, this.sp.star);
     const arrived = this.fx.takeArrivals();
@@ -452,9 +490,19 @@ export class Painter {
     }
     // the power-ups that are on, near her
     if (r.magnetT > 0 || r.shieldT > 0) {
-      g.font = `${Math.round(W * 0.07)}px system-ui, sans-serif`;
-      g.textAlign = 'left';
-      g.fillText((r.magnetT > 0 ? '🧲' : '') + (r.shieldT > 0 ? '🛡️' : ''), 12, H - 14);
+      const ic = Math.round(W * 0.12);
+      let ix = 12;
+      for (const [on, id, emoji] of [[r.magnetT > 0, 'magnet', '🧲'], [r.shieldT > 0, 'shield', '🛡️']] as const) {
+        if (!on) continue;
+        const pic = art?.items[id];
+        if (pic) g.drawImage(pic, ix, H - ic - 10, ic, ic * (pic.height / pic.width));
+        else {
+          g.font = `${Math.round(W * 0.07)}px system-ui, sans-serif`;
+          g.textAlign = 'left';
+          g.fillText(emoji, ix, H - 14);
+        }
+        ix += ic + 8;
+      }
     }
   }
 
@@ -511,6 +559,13 @@ export class Painter {
     }
     // two posts and a bar of balloons
     const sc = this.p(d0);
+    const arch = this.art?.items.finish;
+    if (arch) {
+      const w = (xAt(1.5, d0) - xAt(-1.5, d0)) * 1.12;
+      const h = (w * arch.height) / arch.width;
+      g.drawImage(arch, (xAt(0, d0)) - w / 2, y1 - h * 0.96, w, h);
+      return;
+    }
     g.fillStyle = '#e63946';
     for (const s of [-1.5, 1.5]) g.fillRect(xAt(s, d0) - 6 * sc, y1 - 160 * sc, 12 * sc, 160 * sc);
     g.fillStyle = '#ffd23f';
@@ -521,6 +576,35 @@ export class Painter {
   private gate(gt: Gate, d: number, sc: number, xAt: (l: number, d: number) => number, yAt: (d: number) => number, laneW: number, time: number, r: Run): void {
     const g = this.g;
     const y = yAt(d);
+    const pic = this.art?.items.gate;
+    if (pic) {
+      // one arch over each lane (the picture), the number on its round sign; the glow of the right one is drawn here, round the plain arch
+      const w = laneW * 0.92 * sc;
+      const h = (w * pic.height) / pic.width;
+      const sg = this.art!.sign;
+      for (let i = 0; i < 3; i++) {
+        const x = xAt(i - 1, d);
+        const glow = gt.prepared && ((gt.help && !gt.resolved && i === gt.correct) || (gt.reveal > 0 && i === gt.correct) || (gt.resolved && gt.ok && i === gt.choice));
+        if (glow) {
+          const pulse = 0.55 + 0.45 * Math.sin(time * 8);
+          g.fillStyle = `rgba(110,255,150,${(0.28 + 0.22 * pulse).toFixed(2)})`;
+          g.beginPath();
+          g.ellipse(x, y - h * 0.5, w * 0.78, h * 0.62, 0, 0, 7);
+          g.fill();
+        }
+        g.drawImage(pic, x - w / 2, y - h, w, h);
+        if (gt.prepared) {
+          const cx = x - w / 2 + sg.cx * w;
+          const cy = y - h + sg.cy * h;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.font = `800 ${Math.max(6, Math.round(sg.r * w * 1.45))}px Rubik, system-ui, sans-serif`;
+          g.fillStyle = '#4a2a8a';
+          g.fillText(String(gt.nums[i]), cx, cy + 1);
+        }
+      }
+      return;
+    }
     const top = y - laneW * 0.95 * sc * 1.9;
     const xl = xAt(-1.5, d);
     const xr = xAt(1.5, d);
@@ -558,6 +642,30 @@ export class Painter {
 
   private shovi(x: number, y: number, sc: number, time: number, caught: boolean, r: Run): void {
     const g = this.g;
+    const art = this.art;
+    if (art && art.items.run1 && art.items.run2) {
+      // Shovi from behind with his balloons: two frames of the run, a laugh at a mistake, surprise at a right gate; at the end he gives the balloons back (sorry) or flies away
+      const bob = Math.sin(time * 9) * 4 * sc;
+      let pic = Math.floor(time * 5) & 1 ? art.items.run1 : art.items.run2;
+      let h = 420 * sc;
+      let dy = bob;
+      let dx = 0;
+      if (r.phase !== 'run') {
+        if (caught) pic = art.items.sorry || pic;
+        else {
+          pic = art.items.flyaway || pic;
+          dy = -r.finishT * 150 * sc - 30 * sc;
+          dx = r.finishT * 60 * sc;
+          h *= Math.max(0.35, 1 - r.finishT * 0.25);
+        }
+      } else if (this.react && this.react.t > 0) {
+        const k = art.items[this.react.kind];
+        if (k) pic = k;
+      }
+      const w = (h * pic.width) / pic.height;
+      g.drawImage(pic, x - w / 2 + dx, y - h + dy, w, h);
+      return;
+    }
     const w = 150 * sc * 1.2;
     const bob = Math.sin(time * 9) * 4 * sc;
     if (caught && r.finishT > 1.2) {

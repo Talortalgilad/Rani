@@ -2,14 +2,26 @@
  * The runner: a squishy of the workshop, drawn once at the start of a run from the same saved-data format as every squishy: from behind (no face, no decorations) while it runs,
  * and with its face when it turns round at the finish line.
  * The picture from behind: an animal has its own (`shapes/<id>-back.webp` and its part map, made by scripts/squishy-art.py: `loadBackShape`); the nine sweets are the same from
- * behind, so they use the front picture with no face. Until the pictures of the backs exist, an animal cannot run: the prototype runs a donut.
+ * behind, so they use the front picture with no face. Until the pictures of the backs exist, an animal cannot run: the prototype runs the ready-made cat (a donut when the pictures are missing).
  */
 import { ANIMALS, loadBackShape, loadShape, originalColors, type Loaded } from '../squishy/shapes';
 import { newSquishy, type SquishyData } from '../squishy/save';
 import { drawSquishy } from '../squishy/squishy';
+import { anchorOf, place as placeFront, placeBack } from '../../lobby/carnival/dress';
+
+const base = (): string => import.meta.env?.BASE_URL ?? '/';
+const loadImg = (url: string): Promise<HTMLImageElement | null> =>
+  new Promise((ok) => {
+    const im = new Image();
+    im.onload = () => ok(im);
+    im.onerror = () => ok(null);
+    im.src = url;
+  });
 
 /** the ready-made runner of the prototype: a donut (round, the same from every side) */
-export const readyRunner = (): SquishyData => ({ ...newSquishy('donut'), colors: originalColors('donut'), name: 'סופגנייה' });
+export const readyRunner = (): SquishyData => ({ ...newSquishy('cat'), colors: originalColors('cat'), name: 'חתול' });
+/** a sweet that needs no picture from behind: the fallback when an animal has none */
+export const fallbackRunner = (): SquishyData => ({ ...newSquishy('donut'), colors: originalColors('donut'), name: 'סופגנייה' });
 
 const isAnimal = (shape: string): boolean => (ANIMALS as readonly string[]).includes(shape);
 
@@ -19,22 +31,62 @@ export async function canRun(d: SquishyData): Promise<boolean> {
 }
 
 /** two pictures cropped to the shape: [from behind, from the front] */
-export async function drawRunner(d: SquishyData = readyRunner()): Promise<{ back: HTMLCanvasElement; front: HTMLCanvasElement; shape: string }> {
-  if (!(await canRun(d))) d = readyRunner();
+export async function drawRunner(d: SquishyData = readyRunner(), accessories: string[] = []): Promise<{ back: HTMLCanvasElement; front: HTMLCanvasElement; shape: string }> {
+  if (!(await canRun(d))) d = fallbackRunner();
+  const anchors = anchorOf(`shape:${d.shape}${isAnimal(d.shape) && (await loadBackShape(d.shape)) ? '-back' : ''}`);
+  const frontAnchors = anchorOf(`shape:${d.shape}`);
+  const sprites = new Map<string, HTMLImageElement | null>(await Promise.all(accessories.map(async (id) => [id, await loadImg(`${base()}park/items/${id}.webp`)] as const)));
   const front = await loadShape(d.shape);
   const behind: Loaded = (isAnimal(d.shape) && (await loadBackShape(d.shape))) || front;
   const big = document.createElement('canvas');
   big.width = big.height = 512;
-  const g = big.getContext('2d', { willReadFrequently: true })!;
+  const g0 = big.getContext('2d', { willReadFrequently: true })!;
+  // a bigger sheet to dress on: a hat or a crown stands out of the 512 picture
+  const PADX = 160;
+  const work = document.createElement('canvas');
+  work.width = work.height = 512 + 2 * PADX;
+  const g = work.getContext('2d', { willReadFrequently: true })!;
+  /** the accessories on the picture: on the back (placeBack: the cape over the body) or on the front (the same places as in the carnival, hats and the rest; the cape is behind the body there) */
+  const dress = (face: boolean): void => {
+    for (const id of accessories) {
+      const img = sprites.get(id);
+      if (!img) continue;
+      if (face) {
+        // the front, with the face: the cape behind, the rest in front (drawn simply on top here: a front cape would hide the body, so it is left out)
+        if (id === 'cape') continue;
+        const p = placeFront(id, frontAnchors);
+        if (p) g.drawImage(img, PADX + (p.u - p.s / 2) * 512, PADX + (p.v - p.s / 2) * 512, p.s * 512, p.s * 512);
+      } else {
+        const p = placeBack(id, anchors);
+        if (p) g.drawImage(img, PADX + (p.u - p.s / 2) * 512, PADX + (p.v - p.s / 2) * 512, p.s * 512, p.s * 512);
+      }
+    }
+  };
   const crop = (loaded: Loaded, face: boolean): HTMLCanvasElement => {
-    const { x0, y0, x1, y1 } = loaded.box;
-    drawSquishy(g, loaded, d, face ? { face: 'open' } : { noFace: true, noDecor: true });
+    drawSquishy(g0, loaded, d, face ? { face: 'open' } : { noFace: true, noDecor: true });
+    g.clearRect(0, 0, work.width, work.height);
+    g.drawImage(big, PADX, PADX);
+    dress(face);
+    // the box of what is drawn now (the accessories may stand out of the shape)
+    const WS = work.width;
+    const px = g.getImageData(0, 0, WS, WS).data;
+    let x0 = WS, y0 = WS, x1 = 0, y1 = 0;
+    for (let i = 3; i < px.length; i += 4) {
+      if (px[i] > 40) {
+        const p = (i - 3) / 4;
+        const x = p % WS, y = (p / WS) | 0;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
     const c = document.createElement('canvas');
     // 256 px high at the most: it is drawn about 150 px high on a phone
     const k = Math.min(1, 256 / (y1 - y0));
     c.width = Math.max(1, Math.round((x1 - x0) * k));
     c.height = Math.max(1, Math.round((y1 - y0) * k));
-    c.getContext('2d')!.drawImage(big, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
+    c.getContext('2d')!.drawImage(work, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, c.width, c.height);
     return c;
   };
   return { back: crop(behind, false), front: crop(front, true), shape: d.shape };

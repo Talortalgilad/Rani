@@ -30,7 +30,8 @@ const POWER_TIME = 8;
 export const NEEDED = 3;
 
 export type Kind = 'low' | 'high';
-export interface Obstacle { z: number; lane: number; kind: Kind; done: boolean }
+/** `v`: which picture of its kind (6 low ones, 3 tall ones) */
+export interface Obstacle { z: number; lane: number; kind: Kind; done: boolean; v: number }
 /** `pull` (0..1): how far the star has flown to her, when the push (or the magnet) draws it */
 export interface Star { z: number; lane: number; air: boolean; got: boolean; pull: number }
 export interface Gate {
@@ -177,7 +178,7 @@ export function createRun(o: RunOpts): Run {
       row = { z, blocks: [] };
     }
     for (const b of row.blocks) {
-      obstacles.push({ z, lane: b.lane, kind: b.kind, done: false });
+      obstacles.push({ z, lane: b.lane, kind: b.kind, done: false, v: Math.floor(o.rng() * (b.kind === 'low' ? 6 : 3)) });
       // an arc of stars over a low obstacle
       if (b.kind === 'low' && o.rng() < 0.6) for (let i = -1; i <= 1; i++) starsList.push({ z: z + i * 0.9, lane: b.lane, air: true, got: false, pull: 0 });
     }

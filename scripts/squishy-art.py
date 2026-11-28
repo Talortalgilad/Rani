@@ -432,6 +432,10 @@ def rim():
 
 
 
+# the parts of the FRONT picture that exist on the back (their numbers in parts.json, from 1): a part that is only on the front (the belly, the inside of an ear, the muzzle) is not on the back
+BACK_PARTS = {'cat': [1, 2, 3], 'dog': [1, 2, 4], 'rabbit': [1, 4], 'fish': [1, 2, 3, 4], 'bird': [1, 3, 4], 'lion': [1, 2, 4], 'monkey': [1, 4], 'elephant': [1, 4], 'giraffe': [1, 2, 3]}
+
+
 def back():
     """the sheet of the animals from behind: the same cut as the front"""
     sh = DATA.get('backs')
@@ -463,12 +467,19 @@ def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps
         a = rgba[:, :, 3]
         lab = rgb2lab(rgba[:, :, :3].astype(float) / 255)
         inner = ndi.binary_erosion(a > 200, iterations=3)
-        ref = rgb2lab(np.array(m['colors'], dtype=float)[None] / 255)[0] * np.array([lw, 1, 1])
+        allowed = BACK_PARTS.get(name, list(range(1, len(m['colors']) + 1)))
+        ref = rgb2lab(np.array([m['colors'][i - 1] for i in allowed], dtype=float)[None] / 255)[0] * np.array([lw, 1, 1])
         f = np.dstack([lab[:, :, 0] * lw, lab[:, :, 1], lab[:, :, 2]])
-        full = np.argmin(((f.reshape(-1, 1, 3) - ref[None]) ** 2).sum(-1), axis=1).reshape(a.shape) + 1
+        full = np.array(allowed)[np.argmin(((f.reshape(-1, 1, 3) - ref[None]) ** 2).sum(-1), axis=1)].reshape(a.shape)
         full[~inner] = 0
         n = len(m['colors'])
-        full, _, n = refine(full, lab, a, inner, n, ov.get('island', ISLAND), ov.get('protect', ()))
+        # smoothing of the borders and the loose specks (not `refine`: it renumbers the parts, and here the numbers are those of the front)
+        stack = np.stack([ndi.gaussian_filter((full == p).astype(float), 3.0) for p in allowed])
+        full = np.where(inner, np.array(allowed)[np.argmax(stack, axis=0)], 0)
+        # the edge of the shape takes the nearest part
+        edge = (a > 0) & ~inner
+        near = ndi.distance_transform_edt(~inner, return_distances=False, return_indices=True)
+        full[edge] = full[near[0][edge], near[1][edge]]
         L = lab[:, :, 0]
         shade = np.zeros(L.shape)
         spec = np.zeros(L.shape)
@@ -486,7 +497,10 @@ def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps
         shade[edge] = shade[near[0][edge], near[1][edge]]
         spec[edge] = spec[near[0][edge], near[1][edge]]
         Image.fromarray(np.dstack([full.astype(np.uint8), np.clip(shade * 100, 0, 255).astype(np.uint8), (spec * 255).astype(np.uint8)]), 'RGB').save(f'{maps_dir}/{name}-back.png', optimize=True)
-        print(f"{name}-back  {n} parts, areas {[int((full == p).sum()) for p in range(1, n + 1)]}", flush=True)
+        areas = [int((full == p).sum()) for p in range(1, n + 1)]
+        tot = max(sum(areas), 1)
+        miss = [p for p in allowed if areas[p - 1] / tot < 0.004]
+        print(f"{name}-back  {n} parts, shares {[round(x / tot, 3) for x in areas]}" + (f"  NOT MATCHED (almost nothing found): parts {miss}" if miss else ''), flush=True)
 
 
 if __name__ == '__main__':
