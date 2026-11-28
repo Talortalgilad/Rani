@@ -1,0 +1,23 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage(); const cdp = await ctx.newCDPSession(p); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  const throttle = Number(process.argv[2] || 4); if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
+  const t0 = Date.now();
+  await p.goto('http://localhost:' + (process.env.PORT || 5330) + '/?runner');
+  await p.waitForFunction(() => window.__runner, null, { timeout: 30000 });
+  const disabledAtStart = await p.evaluate(() => document.querySelector('[data-go]').disabled);
+  await p.waitForFunction(() => document.querySelector('[data-go]:not([disabled])'), null, { timeout: 60000 });
+  const readyMs = Date.now() - t0;
+  await p.evaluate(() => __runner.learned(false, false));
+  await p.evaluate(() => document.querySelector('[data-go]').click());
+  await p.evaluate(require('fs').readFileSync(__dirname + '/botpage.js', 'utf8')); await p.evaluate(() => window.__bot('good'));
+  await p.waitForFunction(() => __runner.state() === 'run', null, { timeout: 20000 });
+  await p.waitForTimeout(3500);
+  const r = await p.evaluate(() => __runner.first());
+  const ts = r.t.filter((x) => x >= r.from && x <= r.from + 1000);
+  const gaps = ts.slice(1).map((x, i) => x - ts[i]);
+  const ts3 = r.t.filter((x) => x >= r.from && x <= r.from + 3000);
+  console.log(JSON.stringify({ throttle, buttonDisabledAtFirst: disabledAtStart, readyMs, firstSecond: { frames: ts.length, fps: +(((ts.length - 1) * 1000) / (ts[ts.length - 1] - ts[0])).toFixed(1), worstMs: Math.round(Math.max(...gaps)) }, first3s: { fps: +(((ts3.length - 1) * 1000) / (ts3[ts3.length - 1] - ts3[0])).toFixed(1) }, errs }));
+  await b.close();
+})();

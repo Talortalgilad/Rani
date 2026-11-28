@@ -1,0 +1,34 @@
+{
+ "note": "Art for the runner game (SPEC-runner.md). The images are JPG files attached to this message, not URLs. Sheets are 3x3 on a near-white background: cut each into 9 pieces (connected components), remove the background, save as 512 WebP transparent in public/runner/items/<id>.webp. Backgrounds go to public/runner/bg/<id>.webp at 1080x1920. The files are JPG, so the white is not pure and has compression noise: use a tolerance, and remove the soft grey ground shadows under the objects too (the game draws its own shadows).",
+ "sheets": [
+  {
+   "file": "Gemini_Generated_Image_wx28x0wx28x0wx28_6.jpg",
+   "name": "sheet-40-runner-obstacles",
+   "order": ["crate", "barrier", "haybale", "gifts", "puddle", "bushes", "cart", "drums", "pillar"],
+   "notes": "Low (can be jumped): crate, barrier, haybale, gifts, puddle, bushes. Tall (cannot be jumped): cart, drums, pillar. The puddle's cup has a white rim and inside that touch the background: make sure they are not erased."
+  },
+  {
+   "file": "Gemini_Generated_Image_wx28x0wx28x0wx28_5.jpg",
+   "name": "sheet-41-runner-gates",
+   "order": ["gate", "gate_right", "finish", "star", "balloons", "magnet", "shield", "boost", "heart"],
+   "notes": "The round sign on top of the gate is where the answer number is drawn in code. Do not use the gate_right picture: its green glow is baked onto white and will not cut cleanly. Draw the glow of the correct gate in code around the plain gate. Remove the small sparkles around magnet, boost and gate if they come out as loose specks."
+  },
+  {
+   "file": "Gemini_Generated_Image_wx28x0wx28x0wx28_4.jpg",
+   "name": "sheet-42-runner-shovi",
+   "order": ["run1", "run2", "lookback", "laugh", "surprised", "sorry", "wave", "flyaway", "oneballoon"],
+   "notes": "Shovi the crow. run1 and run2 are the two frames of the run cycle seen from behind. lookback was generated with TWO balloon bunches by mistake: erase the right-hand bunch so it matches run1/run2, and if that does not come out clean, do not use this frame. Keep the thin balloon strings."
+  },
+  {
+   "file": "Gemini_Generated_Image_wx28x0wx28x0wx28_3.jpg",
+   "name": "sheet-43-runner-sides",
+   "order": ["lollitree", "tent", "lamp", "tree", "flags", "booth", "cottontree", "signpost", "balloonstand"],
+   "notes": "Side decorations that pass by on both sides of the track. cottontree has soft fuzzy edges: keep them soft, not jagged."
+  }
+ ],
+ "backgrounds": [
+  {"file": "Gemini_Generated_Image_wx28x0wx28x0wx28_2.jpg", "id": "bg-runner-carnival", "notes": "World 1, the default."},
+  {"file": "Gemini_Generated_Image_wx28x0wx28x0wx28_1.jpg", "id": "bg-runner-candy", "notes": "World 2."},
+  {"file": "Gemini_Generated_Image_wx28x0wx28x0wx28.jpg", "id": "bg-runner-beach", "notes": "World 3."}
+ ]
+}

@@ -75,9 +75,9 @@ def face_of(shape, alpha):
           'lollipop': (cx, y0 + h * 0.33, w * 0.36), 'apple': (cx, cy + h * 0.08, w * 0.34), 'star': (cx, cy + h * 0.05, w * 0.26), 'flower': (cx, cy, w * 0.13), 'crown': (cx, y0 + h * 0.7, w * 0.26)}
     return at[shape]
 
-def analyse_shape(shape):
+def analyse_shape(shape, back=False, suffix=None):
     """the anchors of a squishy that Rani made: from the picture of its mold and from where the workshop puts the face (the face is drawn there whatever colours she chose)"""
-    a = np.array(Image.open(f'public/squishy/shapes/{shape}.webp').convert('RGBA'))[:, :, 3] > 40
+    a = np.array(Image.open(f"public/squishy/shapes/{shape}{suffix if suffix is not None else ('-back' if back else '')}.webp").convert('RGBA'))[:, :, 3] > 40
     ys, xs = np.where(a)
     top, bottom, left, right = ys.min() / 512, ys.max() / 512, xs.min() / 512, xs.max() / 512
     fx, fy, fs = face_of(shape, a)
@@ -121,6 +121,14 @@ def main():
         sheet.save(os.path.join(dbg, 'anchors.png'))
     for sh in SHAPES:
         out[f'shape:{sh}'] = analyse_shape(sh)
+    # the animals from behind (the runner game): the same rules as the front (where the face would be is where the head is), from the picture of the back
+    for sh in ANIMALS:
+        if os.path.exists(f'public/squishy/shapes/{sh}-back.webp'):
+            out[f'shape:{sh}-back'] = analyse_shape(sh, back=True)
+        # the two pictures of a run (optional): their own anchors, for the accessories
+        for n in (1, 2):
+            if os.path.exists(f'public/squishy/shapes/{sh}-back-run{n}.webp'):
+                out[f'shape:{sh}-back-run{n}'] = analyse_shape(sh, suffix=f'-back-run{n}')
     json.dump(out, open('src/lobby/carnival/anchors.json', 'w'), indent=1, sort_keys=True)
     print(len(out), 'pictures (incl. the 18 molds of the workshop);', sum(1 for v in out.values() if not v['found']), 'without a face found')
 

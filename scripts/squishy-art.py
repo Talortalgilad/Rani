@@ -3,6 +3,11 @@
   python3 scripts/squishy-art.py cut     the 18 shapes -> public/squishy/shapes/<id>.webp, the 9 props -> public/squishy/props/<id>.webp
                                          (512 x 512 transparent WebP, rembg, same method as scripts/park-art.py), the background -> public/squishy/bg/workshop.webp
   python3 scripts/squishy-art.py rim     the edges of the part maps cleaned (small pieces of a part that lie only in the outer band join the part around them: run after `parts`)
+  python3 scripts/squishy-art.py back    the animals seen from behind (an optional sheet 'backs' of squishy-art.json: nine animals, the same order as the front sheet)
+                                         -> public/squishy/shapes/<id>-back.webp
+  python3 scripts/squishy-art.py partsback  the part map of every back picture -> public/squishy/maps/<id>-back.png. The parts are not found again: the colours of the parts of the
+                                         FRONT picture (parts.json, `colors`) are the same on the back, and every pixel goes to the nearest of them (so part 3 is the same part
+                                         on both sides, and the colours that Rani paints are the same on both). Run after `parts`.
   python3 scripts/squishy-art.py parts   for every shape: the PART MAP and the SHADING MAP in one lossless picture, public/squishy/maps/<id>.png,
                                          the numbers of the parts in src/games/squishy/parts.json, and the contact sheet (assets/squishy-parts-contact.png)
                                          that shows every part in its own colour, with the number of the parts and a warning for a shape whose division is not clean.
@@ -426,6 +431,196 @@ def rim():
             print(sid, 'rim pieces joined their neighbours:', changed)
 
 
+
+# the parts of the FRONT picture that exist on the back (their numbers in parts.json, from 1): a part that is only on the front (the belly, the inside of an ear, the muzzle) is not on the back
+BACK_PARTS = {'cat': [1, 2, 3], 'dog': [1, 2, 4], 'rabbit': [1, 4], 'fish': [1, 2, 3, 4], 'bird': [1, 3, 4], 'lion': [1, 2, 4], 'monkey': [1, 4], 'elephant': [1, 4], 'giraffe': [1, 2, 3]}
+
+
+# seeds set by hand (x, y of the 512 picture of the back, like the OVERRIDE of the front) where the colours alone mix two parts: the part -> a few points in it, in the light and in the shade.
+# Every pixel of the inside takes the part of the nearest seed colour, so each part is one clean area.
+BACK_SEEDS = {
+    # the fish: the orange sphere (1), the yellow middle (2), the teal fins (3), the red tail (4)
+    'fish': {1: [(100, 200), (190, 180), (205, 205), (120, 120), (75, 270), (60, 330), (230, 435), (170, 300), (90, 150), (125, 135), (115, 140), (135, 130), (110, 125), (75, 350), (80, 365), (70, 340), (85, 320)], 2: [(300, 250), (280, 330), (335, 200), (310, 380), (250, 300), (70, 390)],
+             3: [(250, 70), (300, 110), (110, 290), (118, 255), (160, 420), (150, 445), (420, 180), (385, 432)], 4: [(400, 260), (420, 350), (440, 400), (385, 235), (445, 225)]},
+    # the dog: the brown body and head (1), the two ears whole (2), the red tail (4)
+    'dog': {1: [(250, 200), (250, 330), (150, 350), (330, 330), (250, 100), (260, 430), (200, 150), (300, 150)], 2: [(130, 150), (120, 200), (150, 100), (160, 230), (140, 125), (370, 120), (400, 170), (410, 195), (330, 70), (150, 60), (165, 80), (110, 215), (385, 55), (375, 45), (415, 185), (400, 200)],
+            4: [(345, 380), (330, 430), (332, 445)]},
+}
+
+
+# a part that may only be inside these boxes (x0, y0, x1, y1 of the 512 picture): the cream of the ears of the dog is the ears, never the light brown of an arm or of the highlight of the head
+BACK_ZONES = {'dog': {2: [(70, 30, 205, 265), (332, 20, 445, 230)]},
+              # the teal of the fish is its fins (top, side, bottom, the two small ones at the tail), nothing on the round body
+              'fish': {3: [(170, 15, 360, 190), (65, 205, 175, 375), (95, 375, 235, 475), (330, 150, 480, 205), (320, 395, 440, 470)]}}
+
+
+# parts that show on the picture of a run and not from standing (the pink inside of the ears of the elephant, seen from behind)
+RUN_EXTRA = {'elephant': [2]}
+# where a part may be in the picture of the first run (the same for the mirror, x -> 512 - x)
+RUN_ZONES = {'dog': {2: [(95, 25, 215, 235), (300, 15, 430, 200)]}}
+
+
+# the pads of the raised foot, as points of the picture of the first run (x, y of the 512 picture; the second picture is the mirror: x -> 512 - x). The pad is small, and a few points in it are enough.
+RUN_PAD_SEEDS = {
+    'cat': [(353, 457), (350, 461), (357, 453)], 'dog': [(362, 457), (358, 462), (366, 453)], 'rabbit': [(336, 461), (333, 465), (340, 457)],
+    'lion': [(362, 461), (358, 465), (366, 457)], 'monkey': [(358, 457), (355, 461), (362, 453)], 'elephant': [(355, 457), (352, 461), (359, 453)],
+}
+
+
+def find_pad(rgba, lab, inner, name='', suffix=''):
+    """the colour of the pads of the raised foot: the median of small patches round the points set by hand (see RUN_PAD_SEEDS) -> (rgb, None), or None (the bird has no pads: its feet are yellow)"""
+    pts = RUN_PAD_SEEDS.get(name)
+    if not pts:
+        return None
+    patches = []
+    for (x, y) in pts:
+        if suffix == '-back-run2':
+            x = 511 - x
+        patches.append(rgba[max(0, y - 2):y + 3, max(0, x - 2):x + 3, :3].reshape(-1, 3))
+    return np.median(np.vstack(patches), axis=0), None
+
+
+def back():
+    """the sheet of the animals from behind: the same cut as the front"""
+    sh = DATA.get('backs')
+    if not sh:
+        print('no "backs" in squishy-art.json')
+        return
+    # the optional pictures of a run (two frames of every animal from behind, 3x3 sheets in the same order): "backRun1" and "backRun2" in squishy-art.json -> <id>-back-run1.webp, <id>-back-run2.webp
+    sheets = [(sh, '-back')] + [(DATA[f'backRun{n}'], f'-back-run{n}') for n in (1, 2) if DATA.get(f'backRun{n}')]
+    spec = importlib.util.spec_from_file_location('art', os.path.join(os.path.dirname(__file__), 'english-art.py'))
+    art = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(art)
+    from rembg import new_session
+    session = new_session('u2net')
+    for sh, suffix in sheets:
+        img = Image.open(RAW + sh['file']).convert('RGB')
+        objs = art.find_objects(np.array(img), len(sh['order']), 3, None)
+        assert len(objs) == len(sh['order']), (sh['file'], len(objs))
+        for box, name in zip(objs, sh['order']):
+            cut_shape(art, name, img, box, session).save(f'public/squishy/shapes/{name}{suffix}.webp', 'WEBP', quality=90, method=6, exact=True)
+        print(sh['file'], suffix, len(objs), flush=True)
+
+
+def parts_back(shapes_dir='public/squishy/shapes', maps_dir='public/squishy/maps', parts_json='src/games/squishy/parts.json'):
+    info = json.load(open(parts_json))
+    # the picture from behind and the optional two of a run (for those the parts are found by colour only: the hand-set seeds and zones are for the standing picture)
+    todo = [(name, m, suffix) for name, m in info.items() for suffix in ('-back', '-back-run1', '-back-run2')]
+    for name, m, suffix in todo:
+        path = f'{shapes_dir}/{name}{suffix}.webp'
+        if not os.path.exists(path):
+            continue
+        rgba = np.array(Image.open(path).convert('RGBA'))
+        ov = OVERRIDE.get(name, {})
+        lw = ov.get('lw', LW)
+        a = rgba[:, :, 3]
+        lab = rgb2lab(rgba[:, :, :3].astype(float) / 255)
+        inner = ndi.binary_erosion(a > 200, iterations=3)
+        allowed = BACK_PARTS.get(name, list(range(1, len(m['colors']) + 1)))
+        f = np.dstack([lab[:, :, 0] * lw, lab[:, :, 1], lab[:, :, 2]])
+        if name in BACK_SEEDS and suffix == '-back':
+            # by hand: one colour per seed (the median of a small patch), every pixel to the part of the nearest seed
+            sc, sl = [], []
+            for part, pts in BACK_SEEDS[name].items():
+                for (x, y) in pts:
+                    sc.append(np.median(f[max(0, y - 2):y + 3, max(0, x - 2):x + 3].reshape(-1, 3), axis=0))
+                    sl.append(part)
+            sc, sl = np.array(sc), np.array(sl)
+            dist = ((f.reshape(-1, 1, 3) - sc[None]) ** 2).sum(-1)
+            for part, boxes in (BACK_ZONES.get(name, {}) if suffix == '-back' else {}).items():
+                zone = np.zeros(a.shape, bool)
+                for (x0, y0, x1, y1) in boxes:
+                    zone[y0:y1, x0:x1] = True
+                dist[np.ix_((~zone).reshape(-1), np.where(sl == part)[0])] = 1e9
+            full = sl[np.argmin(dist, axis=1)].reshape(a.shape)
+        else:
+            ref_parts = list(allowed)
+            ref_rgb = [m['colors'][i - 1] for i in allowed]
+            if suffix != '-back':
+                # a picture of a run: more parts show than from standing (the inside of the ears of the elephant), and the pads of the raised foot: each pad goes to the part of the FRONT picture whose original
+                # colour is the nearest to its own
+                for extra in RUN_EXTRA.get(name, []):
+                    if extra not in ref_parts:
+                        ref_parts.append(extra)
+                        ref_rgb.append(m['colors'][extra - 1])
+                pad = find_pad(rgba, lab, inner, name, suffix)
+                if pad is not None:
+                    pad_rgb, _ = pad
+                    front_lab = rgb2lab(np.array(m['colors'], dtype=float)[None] / 255)[0]
+                    pad_lab = rgb2lab(np.array(pad_rgb, dtype=float)[None, None] / 255)[0, 0]
+                    part = int(np.argmin(((front_lab - pad_lab) ** 2).sum(-1))) + 1
+                    ref_parts.append(part)
+                    ref_rgb.append([int(v) for v in pad_rgb])
+                    print(f"  {name}{suffix}: the pads {tuple(int(v) for v in pad_rgb)} -> part {part} of the front picture (colour {m['colors'][part - 1]})", flush=True)
+            ref = rgb2lab(np.array(ref_rgb, dtype=float)[None] / 255)[0] * np.array([lw, 1, 1])
+            dist = ((f.reshape(-1, 1, 3) - ref[None]) ** 2).sum(-1)
+            if suffix != '-back':
+                # the cream of the ears of the dog is the ears only (the second picture is the mirror of the first)
+                for part, boxes in RUN_ZONES.get(name, {}).items():
+                    zone = np.zeros(a.shape, bool)
+                    for (x0, y0, x1, y1) in boxes:
+                        if suffix == '-back-run2':
+                            x0, x1 = 512 - x1, 512 - x0
+                        zone[y0:y1, x0:x1] = True
+                    dist[np.ix_((~zone).reshape(-1), [i for i, q in enumerate(ref_parts) if q == part])] = 1e9
+            full = np.array(ref_parts)[np.argmin(dist, axis=1)].reshape(a.shape)
+        full[~inner] = 0
+        n = len(m['colors'])
+        # smoothing of the borders and the loose specks (not `refine`: it renumbers the parts, and here the numbers are those of the front)
+        stack = np.stack([ndi.gaussian_filter((full == p).astype(float), 3.0) for p in allowed])
+        full = np.where(inner, np.array(allowed)[np.argmax(stack, axis=0)], 0)
+        # the islands (a piece of a part smaller than 0.5% of the shape) join the part around them: the same rule as in the workshop
+        total = float(inner.sum())
+        for _ in range(2):
+            for part in allowed:
+                lab_c, kc = ndi.label(full == part)
+                for i in range(1, kc + 1):
+                    comp = lab_c == i
+                    if comp.sum() < 0.005 * total:
+                        ring = ndi.binary_dilation(comp, iterations=2) & ~comp & inner
+                        around = full[ring]
+                        around = around[around != part]
+                        if len(around):
+                            full[comp] = np.bincount(around).argmax()
+        # thin strips of the body colour inside the zone of another part (the seam of the ear and the head) are that part too: a part must be one clean area
+        for part, boxes in (BACK_ZONES.get(name, {}) if suffix == '-back' else {}).items():
+            zone = np.zeros(a.shape, bool)
+            for (x0, y0, x1, y1) in boxes:
+                zone[y0:y1, x0:x1] = True
+            for other in allowed:
+                if other == part:
+                    continue
+                m = (full == other) & zone
+                thin = m & ~ndi.binary_opening(m, iterations=3)
+                # only the strips that touch the part (not the body itself)
+                full[thin & ndi.binary_dilation(full == part, iterations=2)] = part
+        # the edge of the shape takes the nearest part
+        edge = (a > 0) & ~inner
+        near = ndi.distance_transform_edt(~inner, return_distances=False, return_indices=True)
+        full[edge] = full[near[0][edge], near[1][edge]]
+        L = lab[:, :, 0]
+        shade = np.zeros(L.shape)
+        spec = np.zeros(L.shape)
+        for p in range(1, n + 1):
+            mk = full == p
+            if not mk.any():
+                continue
+            r0 = max(float(np.median(L[mk])), 8.0)
+            shade[mk] = np.clip(L[mk] / r0, 0.25, 2.0)
+            hi = r0 + 0.45 * (100 - r0)
+            spec[mk] = np.clip((L[mk] - hi) / max(100 - hi, 1), 0, 1)
+        core = ndi.binary_erosion(a > 200, iterations=4)
+        near = ndi.distance_transform_edt(~core, return_distances=False, return_indices=True)
+        edge = (a > 0) & ~core
+        shade[edge] = shade[near[0][edge], near[1][edge]]
+        spec[edge] = spec[near[0][edge], near[1][edge]]
+        Image.fromarray(np.dstack([full.astype(np.uint8), np.clip(shade * 100, 0, 255).astype(np.uint8), (spec * 255).astype(np.uint8)]), 'RGB').save(f'{maps_dir}/{name}{suffix}.png', optimize=True)
+        areas = [int((full == p).sum()) for p in range(1, n + 1)]
+        tot = max(sum(areas), 1)
+        miss = [p for p in allowed if areas[p - 1] / tot < 0.004]
+        print(f"{name}{suffix}  {n} parts, shares {[round(x / tot, 3) for x in areas]}" + (f"  NOT MATCHED (almost nothing found): parts {miss}" if miss else ''), flush=True)
+
+
 if __name__ == '__main__':
-    for step in sys.argv[1:] or ['cut', 'parts', 'rim']:
-        {'cut': cut, 'parts': parts, 'rim': rim}[step]()
+    for step in sys.argv[1:] or ['cut', 'parts', 'rim']:  # `back` and `partsback` are separate (they need the sheet of the backs)
+        {'cut': cut, 'parts': parts, 'rim': rim, 'back': back, 'partsback': parts_back}[step]()

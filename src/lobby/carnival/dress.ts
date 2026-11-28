@@ -110,3 +110,28 @@ export function fitProblems(id: string, a: Anchor): string[] {
   if (['crown', 'flowercrown', 'partyhat', 'chefhat', 'bow'].includes(id) && B > a.eyeY - 0.03) out.push('low on the face');
   return out;
 }
+
+/** seen from behind (the runner game): no face, so no glasses; the medal hangs on the chest; the scarf is not drawn from behind (its picture is a ring with two tails that cross it: the ring alone cannot be cut out of it cleanly) */
+export const BACK_HIDDEN = ['glasses', 'sunglasses', 'medal', 'scarf'];
+/**
+ * Where an accessory goes on the picture of an animal from BEHIND (its anchors: `shape:<id>-back`). Hats, crowns and bows sit on the head as on the front.
+ * The cape is different: from behind it hangs over the back, in FRONT of the body, from the shoulders to just above the feet, as wide as the body (the front one is behind the body and peeks out at the sides).
+ */
+export function placeBack(id: string, a: Anchor): Place | null {
+  if (BACK_HIDDEN.includes(id)) return null;
+  if (id === 'cape') {
+    const box = ACC_BOX.cape;
+    const top = a.top + 0.3 * (a.bottom - a.top);
+    // as wide as the BODY under the shoulders (the narrowest of three heights), not the whole picture: a fish is wide, a giraffe is thin with a tail that sticks out
+    const p = a.prof;
+    const at = (v: number): number => (p ? p[Math.max(0, Math.min(50, Math.round(v * 50)))] : a.right - a.left);
+    const h = a.bottom - a.top;
+    const body = Math.min(at(top + 0.06 * h), at(top + 0.25 * h), at(top + 0.45 * h));
+    const width = Math.min(1.0 * body, 0.9 * (a.right - a.left));
+    const bySize = width / (box.r - box.l);
+    const byFeet = (a.bottom - 0.04 - top) / (box.b - box.t);
+    const s = Math.max(0.15, Math.min(bySize, byFeet));
+    return { u: (a.left + a.right) / 2, v: top - (box.t - 0.5) * s, s };
+  }
+  return place(id, a);
+}
