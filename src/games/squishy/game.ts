@@ -899,6 +899,12 @@ export function createWorkshop(ctx: GameContext): Workshop {
       onX = menu;
       acts.querySelector('#next')!.addEventListener('click', () => (sound.play('pop', 640), menu()));
       acts.querySelector('#home')!.addEventListener('click', () => (sound.play('pop', 640), menu()));
+      if (guest) {
+        // an order that was the unfinished draft, finished from the chase: the way back is one button
+        onX = () => ctx.onExit();
+        acts.innerHTML = '<button type="button" class="sqg-go" id="dback">🎈 חזרה למרדף</button>';
+        acts.querySelector('#dback')!.addEventListener('click', () => (sound.play('pop', 640), ctx.onExit()));
+      }
     };
     rows.forEach((x, i) => later(() => { marks[i].textContent = x.ok ? '✔' : '✖'; marks[i].classList.add(x.ok ? 'ok' : 'no'); sound.play(x.ok ? 'pop' : 'pop', x.ok ? 700 : 300); }, 1800 + i * 800));
     later(() => {
@@ -995,9 +1001,8 @@ export function createWorkshop(ctx: GameContext): Workshop {
   });
   menu();
   if (guest) {
-    // the free creation, straight at the first step (no draft is picked up: a new squishy)
-    store.draft = null;
-    stepMold();
+    // from the chase: an unfinished draft goes on from the step where it stopped; with none, a new squishy starts at the choice of the mold
+    resume();
   }
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sqgame = { get store() { return store; }, get view() { return view; }, stepMold, stepSpoons, stepMix, stepPour, stepPaint, stepFace, stepSqueeze, stepFinish, shelf, menu };
   void OPEN_MOLDS;
