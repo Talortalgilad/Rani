@@ -6,8 +6,9 @@ import english from './english';
 import blocks from './blocks';
 import squishy from './squishy';
 import runner from './runner';
+import cafe from './cafe';
 
-export const games: GameModule[] = [brickBreaker, memory, traffic, english, blocks, squishy, runner];
+export const games: GameModule[] = [brickBreaker, memory, traffic, english, blocks, squishy, runner, cafe];
 
 // Miniatures for the 3D lobby. Loaded only when the lobby needs them, because they bring Three.js with them;
 // a game without one gets a basic island automatically.
