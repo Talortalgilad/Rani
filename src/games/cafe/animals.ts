@@ -1,6 +1,9 @@
-// The café's first three customers. Stage 1 draws them as inline SVG in the
-// same round, thick-outline style as the menu art. Later stages can swap in
-// the runner/squishy animals and add more customers as data only.
+// The café's first three customers, drawn seated at a table as inline SVG
+// in the same round, thick-outline style as the menu art. Each animal has a
+// body, paws resting toward the tabletop, and three expressions the scene
+// toggles with CSS classes on the customer element:
+//   (default) waiting · .happy tasting · .asking for a gentle correction
+// Ears, tails and eyes carry classes so cafe.css can animate them softly.
 
 import type { MenuItemId } from './menu';
 
@@ -12,53 +15,120 @@ export interface Animal {
   greeting: string;
   /** Her favourite order, for the guest book later on. */
   favourite: MenuItemId;
-  /** Inline SVG, viewBox 0 0 120 120. */
+  /** Inline SVG, viewBox 0 0 160 170, seated pose. */
   art: string;
 }
 
 const INK = '#5b3a29';
 
-const rabbit = `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <ellipse cx="42" cy="30" rx="11" ry="26" fill="#f2e8f5" stroke="${INK}" stroke-width="4" transform="rotate(-10 42 30)"/>
-  <ellipse cx="78" cy="30" rx="11" ry="26" fill="#f2e8f5" stroke="${INK}" stroke-width="4" transform="rotate(10 78 30)"/>
-  <ellipse cx="43" cy="32" rx="5" ry="17" fill="#ffb7cf" transform="rotate(-10 43 32)"/>
-  <ellipse cx="77" cy="32" rx="5" ry="17" fill="#ffb7cf" transform="rotate(10 77 32)"/>
-  <circle cx="60" cy="78" r="34" fill="#f7f0fa" stroke="${INK}" stroke-width="4"/>
-  <circle cx="48" cy="74" r="4" fill="${INK}"/>
-  <circle cx="72" cy="74" r="4" fill="${INK}"/>
-  <ellipse cx="60" cy="84" rx="5" ry="4" fill="#ff8fab"/>
-  <path d="M60 88 Q60 94 53 94 M60 88 Q60 94 67 94" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="40" cy="86" r="6" fill="#ffd9e8"/>
-  <circle cx="80" cy="86" r="6" fill="#ffd9e8"/>
+/** Eyes + mouths shared by all three, positioned per animal via a transform. */
+const face = (x: number, y: number, nose: string) => `
+  <g class="face" transform="translate(${x} ${y})">
+    <g class="eyes-open">
+      <ellipse class="eye" cx="-15" cy="0" rx="4.6" ry="6" fill="${INK}"/>
+      <ellipse class="eye" cx="15" cy="0" rx="4.6" ry="6" fill="${INK}"/>
+      <circle cx="-13.4" cy="-2.2" r="1.7" fill="#ffffff"/>
+      <circle cx="16.6" cy="-2.2" r="1.7" fill="#ffffff"/>
+    </g>
+    <g class="eyes-happy" fill="none" stroke="${INK}" stroke-width="3.6" stroke-linecap="round">
+      <path d="M-21 1 Q-15 -7 -9 1"/>
+      <path d="M9 1 Q15 -7 21 1"/>
+    </g>
+    ${nose}
+    <path class="mouth mouth-wait" d="M0 15 Q0 21 -7 21 M0 15 Q0 21 7 21" fill="none" stroke="${INK}" stroke-width="3.2" stroke-linecap="round"/>
+    <path class="mouth mouth-happy" d="M-9 14 Q0 26 9 14 Q0 19 -9 14 Z" fill="#a34a3a" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+    <ellipse class="mouth mouth-ask" cx="0" cy="19" rx="4.4" ry="5.4" fill="#a34a3a" stroke="${INK}" stroke-width="2.6"/>
+  </g>`;
+
+const rabbit = `<svg viewBox="0 0 160 170" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <ellipse class="tail" cx="126" cy="140" rx="15" ry="13" fill="#ffffff" stroke="${INK}" stroke-width="4"/>
+  <g class="ear ear-l">
+    <ellipse cx="56" cy="34" rx="13" ry="32" fill="#f2e8f5" stroke="${INK}" stroke-width="4" transform="rotate(-11 56 34)"/>
+    <ellipse cx="57" cy="36" rx="6" ry="22" fill="#ffb7cf" transform="rotate(-11 57 36)"/>
+  </g>
+  <g class="ear ear-r">
+    <ellipse cx="104" cy="34" rx="13" ry="32" fill="#f2e8f5" stroke="${INK}" stroke-width="4" transform="rotate(11 104 34)"/>
+    <ellipse cx="103" cy="36" rx="6" ry="22" fill="#ffb7cf" transform="rotate(11 103 36)"/>
+  </g>
+  <path d="M44 168 Q42 122 62 112 L98 112 Q118 122 116 168 Z" fill="#cdb4e8" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M62 112 Q80 126 98 112 L94 104 Q80 114 66 104 Z" fill="#ffffff" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/>
+  <circle cx="80" cy="136" r="4" fill="#ffffff"/>
+  <circle cx="80" cy="150" r="4" fill="#ffffff"/>
+  <path class="arm arm-l" d="M52 124 Q34 140 40 156 Q52 160 60 146" fill="#e4d4f4" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path class="arm arm-r" d="M108 124 Q126 140 120 156 Q108 160 100 146" fill="#e4d4f4" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <ellipse cx="46" cy="157" rx="10" ry="7" fill="#f7f0fa" stroke="${INK}" stroke-width="3.6"/>
+  <ellipse cx="114" cy="157" rx="10" ry="7" fill="#f7f0fa" stroke="${INK}" stroke-width="3.6"/>
+  <g class="head">
+    <ellipse cx="80" cy="80" rx="38" ry="35" fill="#f7f0fa" stroke="${INK}" stroke-width="4"/>
+    <path d="M52 58 Q58 50 66 56 M94 56 Q102 50 108 58" fill="none" stroke="#d9c6ea" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="52" cy="94" r="8" fill="#ffd9e8"/>
+    <circle cx="108" cy="94" r="8" fill="#ffd9e8"/>
+    ${face(80, 76, `<ellipse cx="0" cy="9" rx="5.6" ry="4.4" fill="#ff8fab" stroke="${INK}" stroke-width="2.4"/>`)}
+    <g transform="translate(112 52)">
+      <path d="M0 0 L-14 -9 Q-19 0 -14 9 Z M0 0 L14 -9 Q19 0 14 9 Z" fill="#ff8fab" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+      <circle r="4.6" fill="#e2543e" stroke="${INK}" stroke-width="2.6"/>
+    </g>
+  </g>
 </svg>`;
 
-const cat = `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <path d="M32 52 L28 22 L54 36 Z" fill="#f6c177" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
-  <path d="M88 52 L92 22 L66 36 Z" fill="#f6c177" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
-  <path d="M36 44 L34 30 L48 38 Z" fill="#ffb7cf"/>
-  <path d="M84 44 L86 30 L72 38 Z" fill="#ffb7cf"/>
-  <circle cx="60" cy="74" r="36" fill="#fbd9a0" stroke="${INK}" stroke-width="4"/>
-  <path d="M48 44 L48 54 M60 42 L60 52 M72 44 L72 54" stroke="#e09a4e" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="47" cy="72" r="4" fill="${INK}"/>
-  <circle cx="73" cy="72" r="4" fill="${INK}"/>
-  <path d="M56 82 L64 82 L60 87 Z" fill="#ff8fab" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>
-  <path d="M60 87 Q60 93 53 93 M60 87 Q60 93 67 93" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>
-  <path d="M18 78 L36 80 M20 90 L37 86 M102 78 L84 80 M100 90 L83 86" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>
+const cat = `<svg viewBox="0 0 160 170" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path class="tail" d="M118 158 Q146 150 142 122 Q140 106 128 104" fill="none" stroke="#f6c177" stroke-width="15" stroke-linecap="round"/>
+  <path class="tail" d="M118 158 Q146 150 142 122 Q140 106 128 104" fill="none" stroke="${INK}" stroke-width="19" stroke-linecap="round" opacity="0"/>
+  <path d="M132 112 L142 118 M136 128 L146 132" stroke="#e09a4e" stroke-width="5" stroke-linecap="round"/>
+  <path d="M44 168 Q42 122 62 112 L98 112 Q118 122 116 168 Z" fill="#7fc8bc" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M46 140 L114 140 M45 154 L115 154" stroke="#5da99b" stroke-width="5"/>
+  <path class="arm arm-l" d="M52 124 Q34 140 40 156 Q52 160 60 146" fill="#fbd9a0" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path class="arm arm-r" d="M108 124 Q126 140 120 156 Q108 160 100 146" fill="#fbd9a0" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <ellipse cx="46" cy="157" rx="10" ry="7" fill="#fff4e0" stroke="${INK}" stroke-width="3.6"/>
+  <ellipse cx="114" cy="157" rx="10" ry="7" fill="#fff4e0" stroke="${INK}" stroke-width="3.6"/>
+  <path d="M42 154 L42 160 M50 154 L50 160 M110 154 L110 160 M118 154 L118 160" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>
+  <g class="head">
+    <g class="ear ear-l">
+      <path d="M48 62 L42 26 L76 44 Z" fill="#f6c177" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M52 54 L49 36 L66 45 Z" fill="#ffb7cf"/>
+    </g>
+    <g class="ear ear-r">
+      <path d="M112 62 L118 26 L84 44 Z" fill="#f6c177" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M108 54 L111 36 L94 45 Z" fill="#ffb7cf"/>
+    </g>
+    <ellipse cx="80" cy="82" rx="40" ry="36" fill="#fbd9a0" stroke="${INK}" stroke-width="4"/>
+    <path d="M64 52 L64 63 M80 50 L80 61 M96 52 L96 63" stroke="#e09a4e" stroke-width="4.4" stroke-linecap="round"/>
+    <ellipse cx="80" cy="98" rx="18" ry="12" fill="#fff4e0"/>
+    <circle cx="50" cy="94" r="7.4" fill="#ffc9a3"/>
+    <circle cx="110" cy="94" r="7.4" fill="#ffc9a3"/>
+    ${face(80, 78, `<path d="M-6 7 L6 7 L0 14 Z" fill="#ff8fab" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>`)}
+    <path d="M30 86 L50 89 M33 100 L51 95 M130 86 L110 89 M127 100 L109 95" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <path d="M58 112 Q80 124 102 112 L100 122 Q80 133 60 122 Z" fill="#e2543e" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/>
+  <circle cx="80" cy="126" r="5" fill="#ffd23c" stroke="${INK}" stroke-width="2.6"/>
 </svg>`;
 
-const bear = `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <circle cx="34" cy="36" r="15" fill="#b07a45" stroke="${INK}" stroke-width="4"/>
-  <circle cx="86" cy="36" r="15" fill="#b07a45" stroke="${INK}" stroke-width="4"/>
-  <circle cx="34" cy="36" r="7" fill="#e8c39a"/>
-  <circle cx="86" cy="36" r="7" fill="#e8c39a"/>
-  <circle cx="60" cy="74" r="37" fill="#c98d54" stroke="${INK}" stroke-width="4"/>
-  <ellipse cx="60" cy="88" rx="17" ry="13" fill="#f0d3ac"/>
-  <circle cx="47" cy="68" r="4" fill="${INK}"/>
-  <circle cx="73" cy="68" r="4" fill="${INK}"/>
-  <ellipse cx="60" cy="82" rx="6" ry="5" fill="${INK}"/>
-  <path d="M60 87 Q60 94 52 94 M60 87 Q60 94 68 94" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="38" cy="82" r="6" fill="#e8a87c"/>
-  <circle cx="82" cy="82" r="6" fill="#e8a87c"/>
+const bear = `<svg viewBox="0 0 160 170" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <g class="ear ear-l">
+    <circle cx="46" cy="44" r="17" fill="#b07a45" stroke="${INK}" stroke-width="4"/>
+    <circle cx="46" cy="44" r="8.4" fill="#e8c39a"/>
+  </g>
+  <g class="ear ear-r">
+    <circle cx="114" cy="44" r="17" fill="#b07a45" stroke="${INK}" stroke-width="4"/>
+    <circle cx="114" cy="44" r="8.4" fill="#e8c39a"/>
+  </g>
+  <path d="M40 168 Q38 120 60 110 L100 110 Q122 120 120 168 Z" fill="#e8a87c" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M42 132 L118 132 M41 148 L119 148" stroke="#d18a5c" stroke-width="5"/>
+  <rect x="66" y="138" width="28" height="22" rx="6" fill="#f7d9b0" stroke="${INK}" stroke-width="3.4"/>
+  <path class="arm arm-l" d="M50 122 Q30 138 38 156 Q52 161 60 145" fill="#c98d54" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path class="arm arm-r" d="M110 122 Q130 138 122 156 Q108 161 100 145" fill="#c98d54" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <ellipse cx="45" cy="157" rx="11" ry="7.4" fill="#b07a45" stroke="${INK}" stroke-width="3.6"/>
+  <ellipse cx="115" cy="157" rx="11" ry="7.4" fill="#b07a45" stroke="${INK}" stroke-width="3.6"/>
+  <path d="M40 153 L40 159 M48 153 L48 159 M112 153 L112 159 M120 153 L120 159" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>
+  <g class="head">
+    <ellipse cx="80" cy="82" rx="41" ry="37" fill="#c98d54" stroke="${INK}" stroke-width="4"/>
+    <path d="M66 50 Q74 42 82 49 Q90 42 96 50" fill="none" stroke="#a96f3c" stroke-width="4.4" stroke-linecap="round"/>
+    <ellipse cx="80" cy="98" rx="20" ry="15" fill="#f0d3ac"/>
+    <circle cx="49" cy="94" r="7.6" fill="#e8a87c"/>
+    <circle cx="111" cy="94" r="7.6" fill="#e8a87c"/>
+    ${face(80, 76, `<ellipse cx="0" cy="10" rx="7" ry="5.6" fill="${INK}"/>`)}
+  </g>
+  <path d="M60 110 Q80 121 100 110 L98 119 Q80 129 62 119 Z" fill="#58b368" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/>
 </svg>`;
 
 export const ANIMALS: Animal[] = [

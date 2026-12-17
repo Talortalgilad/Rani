@@ -7,6 +7,7 @@ import type { GameContext, GameModule } from '../types';
 import { speak, stopSpeaking } from '../../speech';
 import { buzz } from '../../haptics';
 import { MENU, itemById, type MenuItemId } from './menu';
+import { ANIMALS } from './animals';
 import {
   CUSTOMERS_PER_DAY,
   TRAY_MAX,
@@ -74,8 +75,58 @@ function render(): void {
   else renderSummary();
 }
 
+
+/** The café room itself: window, lamps, menu board, floor. Pure decoration. */
+function backdropHtml(): string {
+  return `
+  <div class="cafe-wall"></div>
+  <div class="cafe-bunting" aria-hidden="true">${'<span></span>'.repeat(9)}</div>
+  <div class="cafe-window" aria-hidden="true">
+    <div class="win-sky">
+      <div class="win-sun"></div>
+      <div class="win-cloud c1"></div>
+      <div class="win-cloud c2"></div>
+      <div class="win-hill h1"></div>
+      <div class="win-hill h2"></div>
+      <div class="win-tree"></div>
+    </div>
+    <div class="win-frame-v"></div>
+    <div class="win-frame-h"></div>
+    <div class="win-curtain start"></div>
+    <div class="win-curtain end"></div>
+    <div class="win-sill"><span class="win-pot"></span></div>
+  </div>
+  <div class="cafe-board" aria-hidden="true">
+    <div class="board-title">תפריט</div>
+    <div class="board-row"><span class="board-art">${MENU[0].art}</span><span class="board-line"></span></div>
+    <div class="board-row"><span class="board-art">${MENU[1].art}</span><span class="board-line"></span></div>
+    <div class="board-row"><span class="board-art">${MENU[2].art}</span><span class="board-line"></span></div>
+  </div>
+  <div class="cafe-lamp lamp-a" aria-hidden="true"><span class="lamp-cord"></span><span class="lamp-shade"></span><span class="lamp-glow"></span></div>
+  <div class="cafe-lamp lamp-b" aria-hidden="true"><span class="lamp-cord"></span><span class="lamp-shade"></span><span class="lamp-glow"></span></div>
+  <div class="cafe-shelf" aria-hidden="true"><span class="shelf-cup"></span><span class="shelf-cup pink"></span><span class="shelf-plant"></span></div>
+  <div class="cafe-floor" aria-hidden="true"></div>
+  <div class="cafe-rug" aria-hidden="true"></div>`;
+}
+
+/** A background guest at a side table — atmosphere only, not interactive. */
+function sideTableHtml(animalArt: string, side: 'start' | 'end', delay: string): string {
+  return `
+  <div class="cafe-side side-${side}" aria-hidden="true">
+    <div class="side-animal" style="animation-delay:${delay}">${animalArt}</div>
+    <div class="side-table">
+      <span class="side-cup"><span class="steam"><i></i><i></i></span></span>
+    </div>
+  </div>`;
+}
+
 function renderStart(): void {
-  const overlay = el('div', 'cafe-overlay');
+  const scene = el('div', 'cafe-scene cafe-scene-full', backdropHtml());
+  const others = ANIMALS.slice(0, 2);
+  scene.innerHTML += sideTableHtml(others[0].art, 'start', '0s');
+  scene.innerHTML += sideTableHtml(others[1].art, 'end', '-1.4s');
+  root!.append(scene);
+  const overlay = el('div', 'cafe-overlay cafe-overlay-soft');
   overlay.append(el('div', 'big-art', MENU[0].art));
   const title = el('h2', '', 'בית הקפה של החיות');
   const sub = el('p', '', 'החיות באות לאכול ולשתות. את המלצרית!');
@@ -113,10 +164,10 @@ function renderDay(): void {
   }
   top.append(progress);
 
-  const scene = el('div', 'cafe-scene');
-  const win = el('div', 'cafe-window');
-  win.append(el('div', 'cafe-sun'));
-  scene.append(win);
+  const scene = el('div', 'cafe-scene', backdropHtml());
+  const others = ANIMALS.filter((a) => a.id !== c.animal.id);
+  scene.innerHTML += sideTableHtml(others[0].art, 'start', '-0.6s');
+  scene.innerHTML += sideTableHtml(others[1].art, 'end', '-1.9s');
 
   const bubble = el('div', 'cafe-bubble');
   bubble.id = 'cafe-bubble';
@@ -130,10 +181,18 @@ function renderDay(): void {
   });
   scene.append(speakBtn);
 
-  const customer = el('div', 'cafe-customer');
+  const seat = el('div', 'cafe-seat');
+  seat.innerHTML = '<div class="cafe-chair" aria-hidden="true"></div>';
+  const customer = el('div', 'cafe-customer entering');
   customer.id = 'cafe-customer';
   customer.append(el('div', 'animal', c.animal.art));
-  scene.append(customer, el('div', 'cafe-table'));
+  const table = el('div', 'cafe-table');
+  table.innerHTML =
+    '<span class="table-cloth" aria-hidden="true"></span>' +
+    '<span class="table-vase" aria-hidden="true"><i></i></span>' +
+    '<span class="table-served" id="cafe-served"></span>';
+  seat.append(customer, table);
+  scene.append(seat);
 
   const counter = el('div', 'cafe-counter');
   const trayRow = el('div', 'cafe-tray-row');
@@ -210,6 +269,11 @@ function serveTray(): void {
     // Gentle correction: the animal asks again, the tray stays for fixing.
     corrections++;
     const line = feedbackLine(check);
+    const asker = root?.querySelector<HTMLElement>('#cafe-customer');
+    asker?.classList.remove('asking');
+    void asker?.offsetWidth; // restart the head-tilt
+    asker?.classList.add('asking');
+    later(() => asker?.classList.remove('asking'), 1600);
     setBubble(line);
     speak(line);
     ctx!.sound.play('gentle');
@@ -226,9 +290,25 @@ function serveTray(): void {
   buzz(20);
 
   const customerEl = root?.querySelector<HTMLElement>('#cafe-customer');
+  customerEl?.classList.remove('asking');
   customerEl?.classList.add('happy');
   const scene = root?.querySelector<HTMLElement>('.cafe-scene');
-  scene?.append(el('div', 'cafe-hearts', '💗💗💗'));
+  if (scene) {
+    const orderArt = c.order.map((id) => `<span class="fly-item">${itemById(id).art}</span>`).join('');
+    scene.append(el('div', 'cafe-flying-tray', `<span class="fly-items">${orderArt}</span>`));
+    const hearts = el('div', 'cafe-hearts');
+    hearts.innerHTML = '<span></span><span></span><span></span><span></span><span></span>';
+    scene.append(hearts);
+  }
+  later(() => {
+    const servedBox = root?.querySelector<HTMLElement>('#cafe-served');
+    if (servedBox) {
+      servedBox.innerHTML =
+        c.order.map((id) => `<span class="served-item">${itemById(id).art}</span>`).join('') +
+        '<span class="steam big"><i></i><i></i><i></i></span>';
+      servedBox.classList.add('on');
+    }
+  }, 650);
 
   const save = saveState();
   save.visits[c.animal.id] = (save.visits[c.animal.id] ?? 0) + 1;
@@ -260,7 +340,9 @@ function finishDay(): void {
 
 function renderSummary(): void {
   const stars = starsForDay(corrections);
-  const overlay = el('div', 'cafe-overlay');
+  const scene = el('div', 'cafe-scene cafe-scene-full', backdropHtml());
+  root!.append(scene);
+  const overlay = el('div', 'cafe-overlay cafe-overlay-soft');
   overlay.append(el('h2', '', 'סוף היום בבית הקפה'));
   const starRow = el(
     'div',
