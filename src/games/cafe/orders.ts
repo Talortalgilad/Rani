@@ -6,24 +6,26 @@ import { MENU, itemById, type MenuItemId } from './menu';
 
 export interface Customer {
   animal: Animal;
-  /** What she ordered, as menu item ids. Stage 1: one item per customer. */
+  /** What she ordered, as menu item ids. Stage 2: two different items. */
   order: MenuItemId[];
 }
 
-/** How many customers come in one day (stage 1). */
-export const CUSTOMERS_PER_DAY = 3;
+/** How many customers come in one day (stage 2, week 2 of the spec). */
+export const CUSTOMERS_PER_DAY = 4;
+/** Items per order (stage 2: two different items; quantities come later). */
+export const ITEMS_PER_ORDER = 2;
 /** The tray holds at most this many items. */
 export const TRAY_MAX = 4;
 
 /**
  * A day's customers: every animal once, in a shuffled order, each ordering
- * one item from the menu. `rng` is injectable so tests are deterministic.
+ * two different items from the menu. `rng` is injectable for tests.
  */
 export function makeDay(rng: () => number = Math.random): Customer[] {
   const animals = shuffled(ANIMALS, rng).slice(0, CUSTOMERS_PER_DAY);
   return animals.map((animal) => ({
     animal,
-    order: [MENU[Math.floor(rng() * MENU.length)].id],
+    order: shuffled(MENU, rng).slice(0, ITEMS_PER_ORDER).map((item) => item.id),
   }));
 }
 

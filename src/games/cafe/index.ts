@@ -1,5 +1,6 @@
-// בית הקפה של החיות — stage 1 (SPEC-cafe.md §7.1):
-// a scene, a counter with 4 items, 3 animal customers ordering by picture,
+// בית הקפה של החיות — stage 2 (SPEC-cafe.md §7.2) on the lively stage-1 café:
+// a counter with 6 items, 4 animal customers ordering two items by written
+// word (partial niqqud, tap a word to hear it, a small picture as a hint),
 // a tray to build and serve, gentle feedback, and stars at the end of the day.
 // No journey, no till, no guest book yet — those are later stages.
 
@@ -142,9 +143,9 @@ function renderStart(): void {
   scene.innerHTML += sideTableHtml(others[1].art, 'end', '-1.4s');
   root!.append(scene);
   const overlay = el('div', 'cafe-overlay cafe-overlay-soft');
-  overlay.append(el('div', 'big-art', MENU[0].art));
+  overlay.append(el('div', 'big-art', MENU[4].art));
   const title = el('h2', '', 'בית הקפה של החיות');
-  const sub = el('p', '', 'החיות באות לאכול ולשתות. את המלצרית!');
+  const sub = el('p', '', 'היום ההזמנות כתובות במילים. את המלצרית!');
   const open = el('button', 'cafe-big-btn', 'לפתוח את בית הקפה');
   open.addEventListener('click', () => startDay());
   overlay.append(title, sub, open);
@@ -249,7 +250,7 @@ function renderDay(): void {
     const btn = el(
       'button',
       '',
-      `<span class="menu-art">${item.art}</span><span class="menu-name">${item.name}</span>`,
+      `<span class="menu-art">${item.art}</span><span class="menu-name">${item.pointed}</span>`, 
     );
     btn.setAttribute('aria-label', item.name);
     btn.addEventListener('click', () => addToTray(item.id));
@@ -261,8 +262,13 @@ function renderDay(): void {
 }
 
 function orderBubbleHtml(c: Customer): string {
-  const pics = c.order.map((id) => `<span class="order-art">${itemById(id).art}</span>`).join('');
-  return `אפשר ${pics} ?`;
+  const words = c.order
+    .map((id) => {
+      const item = itemById(id);
+      return `<button type="button" class="order-word" data-item="${id}" aria-label="להקריא: ${item.name}"><span class="order-word-text">${item.pointed}</span><span class="order-hint" aria-hidden="true">${item.art}</span></button>`;
+    })
+    .join('<span class="order-and">וְ</span>');
+  return `<span class="order-lead">אֶפְשָׁר</span> ${words} <span class="order-lead">?</span>`;
 }
 
 function renderTrayInto(box: HTMLElement): void {
@@ -315,7 +321,7 @@ function serveTray(): void {
     void asker?.offsetWidth; // restart the head-tilt
     asker?.classList.add('asking');
     later(() => asker?.classList.remove('asking'), 1600);
-    setBubble(line);
+    setBubble(`<span class="feedback-line">${line}</span>${orderBubbleHtml(c)}`);
     speak(line);
     ctx!.sound.play('gentle');
     return;
@@ -389,6 +395,14 @@ function serveTray(): void {
 function onSceneTap(e: MouseEvent): void {
   if (paused || screen !== 'day') return;
   const t = e.target as HTMLElement;
+  const word = t.closest<HTMLElement>('.order-word');
+  if (word?.dataset.item) {
+    word.classList.remove('read-pop');
+    void word.offsetWidth;
+    word.classList.add('read-pop');
+    speak(itemById(word.dataset.item as MenuItemId).name);
+    return;
+  }
   const guest = t.closest('.cafe-side');
   const customerEl = root?.querySelector<HTMLElement>('#cafe-customer');
   if (t.closest('#cafe-customer') && customerEl) {
@@ -457,7 +471,7 @@ function renderSummary(): void {
     'cafe-stars',
     [1, 2, 3].map((n) => `<span class="${n <= stars ? '' : 'off'}">⭐</span>`).join(''),
   );
-  const sub = el('p', '', `${served} לקוחות שמחים היום`);
+  const sub = el('p', '', `${served} לקוחות שמחים היום · ${served * 2} מנות הוגשו`);
   const again = el('button', 'cafe-big-btn', 'עוד יום בבית הקפה');
   again.addEventListener('click', () => ctx!.requestRound(startDay));
   const home = el('button', 'cafe-big-btn secondary', 'הביתה');

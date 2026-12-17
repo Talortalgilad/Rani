@@ -1351,3 +1351,42 @@
 .cafe-overlay-party { justify-content:flex-start; padding-top:7vh; background:radial-gradient(ellipse 94% 62% at 50% 30%, rgba(255,248,236,.94) 0 55%, rgba(255,248,236,.25) 100%); }
 
 @media (max-width:430px){ .cafe-door{width:15vw;top:20%;height:48%} .cafe-waitress{width:24vw} }
+
+/* ---------- stage 2: written orders, six-item menu ---------- */
+
+.cafe-bubble { max-width: 74%; }
+.cafe-bubble .order-lead { font-size: clamp(16px, 4.4vw, 21px); }
+.cafe-bubble .order-and { margin: 0 2px; }
+.cafe-bubble .feedback-line { display: block; margin-bottom: 6px; }
+.order-word {
+  display: inline-flex; align-items: center; gap: 7px;
+  font: inherit; font-weight: 800; color: #5b3a29;
+  background: linear-gradient(#fff8ec, #ffedcb);
+  border: 3px solid #e8a87c; border-radius: 16px;
+  padding: 4px 10px 4px 6px; margin: 2px 0; cursor: pointer;
+  box-shadow: 0 3px 0 rgba(176, 122, 69, 0.55);
+  vertical-align: middle;
+  animation: cafe-pop 0.35s cubic-bezier(0.22, 1.6, 0.36, 1) both;
+}
+.order-word:nth-of-type(2) { animation-delay: 0.14s; }
+.order-word:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(176,122,69,.55); }
+.order-word .order-word-text { font-size: clamp(21px, 6vw, 29px); line-height: 1.25; }
+.order-word .order-hint { width: 34px; height: 34px; flex: none; opacity: 0.92; }
+.order-word .order-hint svg { width: 100%; height: 100%; display: block; }
+.order-word.read-pop { animation: cafe-read-pop 0.45s cubic-bezier(0.22, 1.6, 0.36, 1); }
+@keyframes cafe-read-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.13) rotate(-1.6deg); }
+  100% { transform: scale(1); }
+}
+
+.cafe-menu { grid-template-columns: repeat(3, 1fr); }
+.cafe-menu button { min-height: 88px; }
+.cafe-menu .menu-art { width: 50px; height: 50px; }
+
+@media (orientation: landscape) {
+  .cafe-menu { grid-template-columns: repeat(6, 1fr); }
+  .cafe-menu button { min-height: 78px; }
+  .cafe-menu .menu-art { width: 42px; height: 42px; }
+  .cafe-bubble { max-width: 56%; }
+}

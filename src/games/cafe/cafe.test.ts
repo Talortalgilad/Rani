@@ -1,23 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMALS } from './animals';
 import { MENU } from './menu';
-import { CUSTOMERS_PER_DAY, checkTray, feedbackLine, makeDay, starsForDay } from './orders';
+import { CUSTOMERS_PER_DAY, ITEMS_PER_ORDER, checkTray, feedbackLine, makeDay, starsForDay } from './orders';
 
 describe('makeDay', () => {
-  it('brings three different animals, each ordering one menu item', () => {
+  it('brings four different animals, each ordering two different menu items', () => {
     const day = makeDay(() => 0.42);
     expect(day).toHaveLength(CUSTOMERS_PER_DAY);
+    expect(CUSTOMERS_PER_DAY).toBe(4);
     expect(new Set(day.map((c) => c.animal.id)).size).toBe(CUSTOMERS_PER_DAY);
     for (const customer of day) {
-      expect(customer.order).toHaveLength(1);
-      expect(MENU.some((item) => item.id === customer.order[0])).toBe(true);
+      expect(customer.order).toHaveLength(ITEMS_PER_ORDER);
+      expect(new Set(customer.order).size).toBe(ITEMS_PER_ORDER);
+      for (const id of customer.order) expect(MENU.some((item) => item.id === id)).toBe(true);
     }
+  });
+
+  it('the stage-2 menu has six items, each with a pointed reading word', () => {
+    expect(MENU).toHaveLength(6);
+    for (const item of MENU) expect(item.pointed.length).toBeGreaterThan(0);
   });
 
   it('only orders from the menu, whatever the rng does', () => {
     for (const seed of [0, 0.25, 0.5, 0.75, 0.999]) {
       for (const customer of makeDay(() => seed)) {
-        expect(MENU.map((i) => i.id)).toContain(customer.order[0]);
+        for (const id of customer.order) expect(MENU.map((i) => i.id)).toContain(id);
+        expect(new Set(customer.order).size).toBe(customer.order.length);
       }
     }
   });
@@ -82,6 +90,8 @@ describe('feedbackLine', () => {
     expect(feedbackLine({ ok: false, kind: 'wrong', missing: ['orange-juice'], extra: ['milk'] })).toContain(
       'מיץ תפוזים',
     );
+    expect(feedbackLine({ ok: false, kind: 'missing', missing: ['croissant', 'lemonade'] })).toContain('קרואסון');
+    expect(feedbackLine({ ok: false, kind: 'missing', missing: ['croissant', 'lemonade'] })).toContain('לימונדה');
   });
 });
 
