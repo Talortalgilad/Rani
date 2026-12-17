@@ -1407,3 +1407,99 @@
 .order-hint.big{width:72px;height:72px}
 .order-hint.big svg{width:100%;height:100%}
 @media (prefers-reduced-motion: reduce){.cafe-intro-video{animation:none}}
+
+/* ---------- stage 4: rush hour — two tables, quantities, memory ---------- */
+
+/* one table keeps the classic centred seat; the slot just wraps it */
+.cafe-slot.slot-single { position:absolute; inset:0; pointer-events:none; }
+.cafe-slot.slot-single .cafe-bubble,
+.cafe-slot.slot-single .cafe-speak,
+.cafe-slot.slot-single .cafe-seat { pointer-events:auto; }
+.cafe-name-tag { display:none; }
+
+/* two tables side by side (week 3) */
+.cafe-rush .cafe-slot { position:absolute; bottom:2%; width:49%; height:66%; z-index:2; cursor:pointer; }
+.cafe-rush .slot-0 { inset-inline-start:0.5%; }
+.cafe-rush .slot-1 { inset-inline-end:0.5%; }
+.cafe-rush .cafe-seat { width:100%; bottom:0; }
+.cafe-rush .cafe-customer { width:min(36vw,176px); }
+.cafe-rush .cafe-table { height:42px; }
+.cafe-rush .served-item { width:40px; height:40px; }
+.cafe-rush .cafe-bubble { top:0; inset-inline-start:2%; max-width:88%; padding:6px 10px; z-index:5; }
+.cafe-rush .cafe-bubble .order-word-text { font-size:clamp(17px,4.6vw,23px); }
+.cafe-rush .order-word .order-hint { width:27px; height:27px; }
+.cafe-rush .cafe-speak { top:0; inset-inline-end:1%; width:52px; height:52px; font-size:23px; z-index:6; }
+.cafe-rush .cafe-name-tag {
+  display:block; position:absolute; bottom:-2px; inset-inline-start:50%; transform:translateX(50%);
+  z-index:4; background:#fff8ec; border:2.5px solid #b07a45; border-radius:999px;
+  padding:1px 12px; font-size:14px; font-weight:800; white-space:nowrap;
+}
+.cafe-rush .cafe-slot.active .cafe-name-tag { background:#ffd9e8; border-color:#e2543e; }
+.cafe-rush .cafe-slot.active .cafe-table { box-shadow:0 20px 0 -8px #8a5a33, 0 0 0 4px rgba(255,184,77,.85), 0 34px 16px -10px rgba(91,58,41,.45); }
+.cafe-rush .cafe-slot:not(.active) .cafe-customer { filter:saturate(.82); }
+.cafe-rush .cafe-door { width:min(13vw,64px); top:12%; height:44%; }
+.cafe-rush .cafe-board, .cafe-rush .cafe-shelf { display:none; }
+
+/* memory: the bubble fades away; the speaker stays */
+.cafe-bubble { transition:opacity .45s ease, transform .45s ease; }
+.cafe-bubble.hidden-away { opacity:0 !important; transform:scale(.72) translateY(10px); pointer-events:none !important; }
+
+/* quantity badge on an order word */
+.order-count {
+  flex:none; background:#e2543e; color:#fff; border:2.5px solid #5b3a29; border-radius:999px;
+  font-size:15px; font-weight:800; line-height:1; padding:3px 7px;
+}
+
+/* tray label: whose tray is being built */
+.cafe-tray-label { font-weight:800; font-size:16px; white-space:nowrap; color:#fff8ec;
+  text-shadow:0 1px 0 rgba(91,58,41,.6); }
+
+/* stuck-help glow on the next right item */
+.cafe-menu button.hint-glow { animation:cafe-hint-glow .8s ease-in-out infinite alternate; }
+@keyframes cafe-hint-glow {
+  from { box-shadow:0 4px 0 #8a5a33, 0 0 0 0 rgba(255,210,60,.0); transform:scale(1); }
+  to { box-shadow:0 4px 0 #8a5a33, 0 0 0 6px rgba(255,210,60,.85), 0 0 22px 6px rgba(255,210,60,.75); transform:scale(1.05); }
+}
+
+/* eight-item counter */
+.cafe-menu.menu-8 { grid-template-columns:repeat(4,1fr); }
+.cafe-menu.menu-8 button { min-height:78px; }
+.cafe-menu.menu-8 .menu-art { width:42px; height:42px; }
+.cafe-menu.menu-8 .menu-name { font-size:clamp(12px,3.4vw,16px); }
+@media (orientation:landscape) {
+  .cafe-menu.menu-8 { grid-template-columns:repeat(8,1fr); }
+  .cafe-rush .cafe-customer { width:min(30vh,160px); }
+  .cafe-rush .cafe-slot { height:78%; }
+}
+
+/* the waitress walks to the right table */
+.cafe-waitress.to-slot-0 { animation-name:cafe-waitress-trip-0; }
+.cafe-waitress.to-slot-1 { animation-name:cafe-waitress-trip-1; }
+@keyframes cafe-waitress-trip-0 {
+  0% { transform:translate(0,14%) scale(.9); opacity:0; }
+  10% { opacity:1; }
+  42% { transform:translate(-7vw,-13vh) scale(1); }
+  52% { transform:translate(-8vw,-14.5vh) scale(1.02); }
+  62% { transform:translate(-7vw,-13vh) scale(1); }
+  100% { transform:translate(2vw,16%) scale(.88); opacity:0; }
+}
+@keyframes cafe-waitress-trip-1 {
+  0% { transform:translate(0,14%) scale(.9); opacity:0; }
+  10% { opacity:1; }
+  42% { transform:translate(-43vw,-13vh) scale(1); }
+  52% { transform:translate(-45vw,-14.5vh) scale(1.02); }
+  62% { transform:translate(-43vw,-13vh) scale(1); }
+  100% { transform:translate(2vw,16%) scale(.88); opacity:0; }
+}
+.cafe-hearts.hearts-slot-0 { inset-inline-start:25%; }
+.cafe-hearts.hearts-slot-1 { inset-inline-start:75%; }
+
+/* the waiting table applauds the served one */
+.cafe-customer.clapping-guest .animal { animation:cafe-hop .42s ease-in-out 5; }
+.cafe-customer.clapping-guest .arm-l { transform-box:fill-box; transform-origin:85% 12%; animation:cafe-clap-l .21s ease-in-out 10 alternate; }
+.cafe-customer.clapping-guest .arm-r { transform-box:fill-box; transform-origin:15% 12%; animation:cafe-clap-r .21s ease-in-out 10 alternate; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cafe-menu button.hint-glow { animation:none; box-shadow:0 4px 0 #8a5a33, 0 0 0 5px rgba(255,210,60,.9); }
+  .cafe-bubble { transition:none; }
+}

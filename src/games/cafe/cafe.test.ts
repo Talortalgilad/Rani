@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMALS } from './animals';
 import { MENU } from './menu';
-import { CUSTOMERS_PER_DAY, ITEMS_PER_ORDER, checkTray, feedbackLine, makeDay, makeDayFor, starsForDay } from './orders';
+import {
+  CUSTOMERS_PER_DAY,
+  ITEMS_PER_ORDER,
+  checkTray,
+  feedbackLine,
+  makeDay,
+  makeDayFor,
+  nextNeededItem,
+  numberWord,
+  orderPhrase,
+  quantityPhrase,
+  standaloneWord,
+  starsForDay,
+} from './orders';
 import { PLAYABLE_DAYS, TOTAL_DAYS, dayConfig, isUnlocked, nextDay, recordDay } from './journey';
 
 describe('makeDay', () => {
@@ -17,9 +30,16 @@ describe('makeDay', () => {
     }
   });
 
-  it('the stage-2 menu has six items, each with a pointed reading word', () => {
-    expect(MENU).toHaveLength(6);
-    for (const item of MENU) expect(item.pointed.length).toBeGreaterThan(0);
+  it('the stage-4 menu has eight items, each with pointed words and a gender', () => {
+    expect(MENU).toHaveLength(8);
+    for (const item of MENU) {
+      expect(item.pointed.length).toBeGreaterThan(0);
+      expect(item.plural.length).toBeGreaterThan(0);
+      expect(item.pluralPointed.length).toBeGreaterThan(0);
+      expect(['m', 'f']).toContain(item.gender);
+    }
+    expect(MENU.map((i) => i.id)).toContain('hot-chocolate');
+    expect(MENU.map((i) => i.id)).toContain('ice-cream');
   });
 
   it('only orders from the menu, whatever the rng does', () => {
@@ -104,26 +124,116 @@ describe('starsForDay', () => {
     expect(starsForDay(3)).toBe(1);
     expect(starsForDay(10)).toBe(1);
   });
+
+  it('week 3: bubble re-shows count together with corrections', () => {
+    expect(starsForDay(0, 0)).toBe(3);
+    expect(starsForDay(0, 1)).toBe(2);
+    expect(starsForDay(1, 1)).toBe(2);
+    expect(starsForDay(0, 3)).toBe(1);
+    expect(starsForDay(2, 1)).toBe(1);
+  });
 });
 
-describe('journey (stage 3)', () => {
-  it('has 16 days, weeks 1-2 playable, weeks 3-4 locked coming soon', () => {
+describe('quantities (stage 4)', () => {
+  it('number words agree with gender', () => {
+    expect(numberWord(1, 'm')).toBe('אחד');
+    expect(numberWord(1, 'f')).toBe('אחת');
+    expect(numberWord(2, 'm')).toBe('שני');
+    expect(numberWord(2, 'f')).toBe('שתי');
+    expect(numberWord(3, 'm')).toBe('שלושה');
+    expect(numberWord(3, 'f')).toBe('שלוש');
+    expect(standaloneWord(2, 'm')).toBe('שניים');
+    expect(standaloneWord(2, 'f')).toBe('שתיים');
+  });
+
+  it('quantity phrases read naturally', () => {
+    expect(quantityPhrase({ id: 'orange-juice', count: 2 })).toBe('שני מיצי תפוזים');
+    expect(quantityPhrase({ id: 'cookie', count: 1 })).toBe('עוגייה אחת');
+    expect(quantityPhrase({ id: 'cookie', count: 2 })).toBe('שתי עוגיות');
+    expect(quantityPhrase({ id: 'milk', count: 1 })).toBe('כוס חלב אחת');
+    expect(quantityPhrase({ id: 'milk', count: 2 })).toBe('שתי כוסות חלב');
+    expect(quantityPhrase({ id: 'hot-chocolate', count: 2 })).toBe('שני שוקו');
+    expect(quantityPhrase({ id: 'ice-cream', count: 2 })).toBe('שתי גלידות');
+    expect(quantityPhrase({ id: 'orange-juice', count: 2 }, true)).toContain('שְׁנֵי');
+    expect(
+      orderPhrase([
+        { id: 'orange-juice', count: 2 },
+        { id: 'cookie', count: 1 },
+      ]),
+    ).toBe('שני מיצי תפוזים ועוגייה אחת');
+  });
+
+  it('feedback names a quantity mistake exactly', () => {
+    const order = ['orange-juice', 'orange-juice', 'cookie'] as const;
+    const check = checkTray(order, ['orange-juice', 'cookie']);
+    expect(check.ok).toBe(false);
+    if (!check.ok) {
+      expect(feedbackLine(check, order, ['orange-juice', 'cookie'])).toBe(
+        'ביקשתי שני מיצי תפוזים, יש כאן אחד',
+      );
+    }
+    const extra = checkTray(['cookie'], ['cookie', 'cookie']);
+    if (!extra.ok) {
+      expect(feedbackLine(extra, ['cookie'], ['cookie', 'cookie'])).toBe(
+        'ביקשתי עוגייה אחת, יש כאן שתיים',
+      );
+    }
+    const missing = checkTray(order, ['cookie']);
+    if (!missing.ok) {
+      expect(feedbackLine(missing, order, ['cookie'])).toContain('שני מיצי תפוזים');
+    }
+  });
+
+  it('nextNeededItem points at the first missing copy for the help glow', () => {
+    expect(nextNeededItem(['cookie', 'cookie'], ['cookie'])).toBe('cookie');
+    expect(nextNeededItem(['cookie'], ['cookie'])).toBeNull();
+    expect(nextNeededItem(['milk', 'cookie'], [])).toBe('milk');
+  });
+
+  it('week 3 days: 5 customers, quantities, 8-item menu, two tables, memory', () => {
+    for (const seed of [0, 0.3, 0.7, 0.999]) {
+      const day = makeDayFor(10, () => seed);
+      expect(day).toHaveLength(5);
+      expect(new Set(day.map((c) => c.animal.id)).size).toBe(5);
+      for (const c of day) {
+        expect(c.lines).toHaveLength(2);
+        expect(c.lines[0].count).toBe(2);
+        expect(c.lines[1].count).toBe(1);
+        expect(c.order).toHaveLength(3);
+        expect(new Set(c.lines.map((l) => l.id)).size).toBe(2);
+        for (const id of c.order) expect(MENU.map((i) => i.id)).toContain(id);
+      }
+    }
+    expect(dayConfig(10)).toMatchObject({
+      week: 3, customers: 5, menuSize: 8, quantities: true, tables: 2, memory: true, playable: true,
+    });
+  });
+});
+
+describe('journey (stage 4)', () => {
+  it('has 16 days, weeks 1-3 playable, week 4 locked coming soon', () => {
     expect(TOTAL_DAYS).toBe(16);
-    expect(PLAYABLE_DAYS).toBe(8);
-    expect(dayConfig(1)).toMatchObject({ week: 1, customers: 3, menuSize: 4, itemsPerOrder: 1, orderStyle: 'picture', playable: true });
+    expect(PLAYABLE_DAYS).toBe(12);
+    expect(dayConfig(1)).toMatchObject({ week: 1, customers: 3, menuSize: 4, itemsPerOrder: 1, orderStyle: 'picture', tables: 1, memory: false, playable: true });
     expect(dayConfig(8)).toMatchObject({ week: 2, customers: 4, menuSize: 6, itemsPerOrder: 2, orderStyle: 'word', celebration: true });
-    expect(dayConfig(9).playable).toBe(false);
+    expect(dayConfig(9)).toMatchObject({ week: 3, playable: true, celebration: false });
+    expect(dayConfig(12)).toMatchObject({ week: 3, celebration: true, playable: true });
+    expect(dayConfig(13).playable).toBe(false);
     expect(dayConfig(16)).toMatchObject({ week: 4, celebration: true, playable: false });
   });
   it('unlocks a day only after the previous day is finished', () => {
     expect(isUnlocked(1, {})).toBe(true);
     expect(isUnlocked(2, {})).toBe(false);
     expect(isUnlocked(2, { 1: 2 })).toBe(true);
-    expect(isUnlocked(9, { 8: 3 })).toBe(false);
+    expect(isUnlocked(9, { 8: 3 })).toBe(true);
+    expect(isUnlocked(12, { 11: 1 })).toBe(true);
+    expect(isUnlocked(13, { 12: 3 })).toBe(false);
   });
   it('nextDay and recordDay keep best stars', () => {
     expect(nextDay({})).toBe(1);
     expect(nextDay({ 1: 3, 2: 1 })).toBe(3);
+    const all = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, 3]));
+    expect(nextDay(all)).toBe(12);
     expect(recordDay({ 1: 3 }, 1, 1)).toEqual({ 1: 3 });
     expect(recordDay({}, 4, 2)).toEqual({ 4: 2 });
   });

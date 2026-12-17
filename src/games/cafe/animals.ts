@@ -1,4 +1,4 @@
-// The café's first four customers, drawn seated at a table as inline SVG
+// The café's first five customers, drawn seated at a table as inline SVG
 // in the same round, thick-outline style as the menu art. Each animal has a
 // body, paws resting toward the tabletop, and three expressions the scene
 // toggles with CSS classes on the customer element:
@@ -155,11 +155,40 @@ const panda = `<svg viewBox="0 0 160 170" xmlns="http://www.w3.org/2000/svg" ari
   </g>
 </svg>`;
 
+
+const fox = `<svg viewBox="0 0 160 170" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path class="tail" d="M116 160 Q150 152 146 118 Q143 96 124 96 Q134 124 112 140 Z" fill="#e07a4e" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M146 118 Q143 96 124 96 Q128 110 124 122 Q136 128 146 118 Z" fill="#ffffff"/>
+  <path d="M44 168 Q42 122 62 112 L98 112 Q118 122 116 168 Z" fill="#58b368" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M62 112 Q80 124 98 112 L94 104 Q80 113 66 104 Z" fill="#fff4e0" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/>
+  <circle cx="80" cy="138" r="4" fill="#ffffff"/><circle cx="80" cy="152" r="4" fill="#ffffff"/>
+  <path class="arm arm-l" d="M52 124 Q34 140 40 156 Q52 160 60 146" fill="#f0985e" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path class="arm arm-r" d="M108 124 Q126 140 120 156 Q108 160 100 146" fill="#f0985e" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <ellipse cx="46" cy="157" rx="10" ry="7" fill="#ffffff" stroke="${INK}" stroke-width="3.6"/>
+  <ellipse cx="114" cy="157" rx="10" ry="7" fill="#ffffff" stroke="${INK}" stroke-width="3.6"/>
+  <g class="head">
+    <g class="ear ear-l">
+      <path d="M46 64 L36 18 L76 40 Z" fill="#e07a4e" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M50 52 L45 30 L66 42 Z" fill="#5b3a29"/>
+    </g>
+    <g class="ear ear-r">
+      <path d="M114 64 L124 18 L84 40 Z" fill="#e07a4e" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M110 52 L115 30 L94 42 Z" fill="#5b3a29"/>
+    </g>
+    <path d="M40 78 Q42 44 80 42 Q118 44 120 78 Q118 104 96 116 Q80 124 64 116 Q42 104 40 78 Z" fill="#f0985e" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M44 86 Q58 104 80 106 Q102 104 116 86 Q112 112 80 120 Q48 112 44 86 Z" fill="#ffffff"/>
+    <circle cx="50" cy="92" r="7.4" fill="#ffb7a3"/>
+    <circle cx="110" cy="92" r="7.4" fill="#ffb7a3"/>
+    ${face(80, 74, `<ellipse cx="0" cy="12" rx="6.6" ry="5.2" fill="${INK}"/>`)}
+  </g>
+</svg>`;
+
 export const ANIMALS: Animal[] = [
   { id: 'noa-rabbit', name: 'נועה הארנבת', greeting: 'שלום! אני נועה הארנבת', favourite: 'orange-juice', art: rabbit },
   { id: 'mitsi-cat', name: 'מיצי החתולה', greeting: 'היי! אני מיצי החתולה', favourite: 'milk', art: cat },
   { id: 'dubi-bear', name: 'דובי הדוב', greeting: 'שלום שלום! אני דובי הדוב', favourite: 'chocolate-cake', art: bear },
   { id: 'popi-panda', name: 'פופי הפנדה', greeting: 'היי היי! אני פופי הפנדה', favourite: 'croissant', art: panda },
+  { id: 'shuli-fox', name: 'שולי השועלה', greeting: 'שלום! אני שולי השועלה', favourite: 'hot-chocolate', art: fox },
 ];
 
 /** ציפי הציפור, the little waitress who carries the tray to the table. */

@@ -1,9 +1,9 @@
-// The café journey (SPEC-cafe §2.3, build stage 3): 16 days in 4 weeks.
-// Weeks 1–2 are playable now; weeks 3–4 (quantities/memory, money) are
-// later build stages and show on the map as locked "coming soon" days.
+// The café journey (SPEC-cafe §2.3, build stages 3–4): 16 days in 4 weeks.
+// Weeks 1–3 are playable now; week 4 (the till) is a later build stage and
+// shows on the map as locked "coming soon" days.
 
 export const TOTAL_DAYS = 16;
-export const PLAYABLE_DAYS = 8;
+export const PLAYABLE_DAYS = 12;
 
 export interface DayConfig {
   day: number;
@@ -12,8 +12,14 @@ export interface DayConfig {
   /** How many menu items are on the counter that day. */
   menuSize: number;
   itemsPerOrder: number;
-  /** Week 1 orders by picture; week 2 by written word. */
+  /** Week 1 orders by picture; week 2 on by written word. */
   orderStyle: 'picture' | 'word';
+  /** Week 3: orders carry quantities ("שני מיצי תפוזים ועוגייה אחת"). */
+  quantities: boolean;
+  /** Week 3: two tables are served in parallel, no timer, no pressure. */
+  tables: 1 | 2;
+  /** Week 3: the order bubble hides after a few seconds (memory). */
+  memory: boolean;
   celebration: boolean;
   playable: boolean;
 }
@@ -21,7 +27,15 @@ export interface DayConfig {
 export function dayConfig(day: number): DayConfig {
   const d = Math.min(Math.max(1, Math.floor(day)), TOTAL_DAYS);
   const week = (Math.ceil(d / 4) as 1 | 2 | 3 | 4);
-  const base = { day: d, week, celebration: d % 4 === 0, playable: d <= PLAYABLE_DAYS };
+  const base = {
+    day: d,
+    week,
+    celebration: d % 4 === 0,
+    playable: d <= PLAYABLE_DAYS,
+    quantities: week >= 3,
+    tables: (week >= 3 ? 2 : 1) as 1 | 2,
+    memory: week >= 3,
+  };
   if (week === 1) return { ...base, customers: 3, menuSize: 4, itemsPerOrder: 1, orderStyle: 'picture' };
   if (week === 2) return { ...base, customers: 4, menuSize: 6, itemsPerOrder: 2, orderStyle: 'word' };
   if (week === 3) return { ...base, customers: 5, menuSize: 8, itemsPerOrder: 2, orderStyle: 'word' };
@@ -37,7 +51,7 @@ export function isUnlocked(day: number, starsByDay: Readonly<Record<number, numb
   return (starsByDay[day - 1] ?? 0) > 0;
 }
 
-/** The next day to play: first playable day without stars, else replay day 8. */
+/** The next day to play: first playable day without stars, else replay the last playable day. */
 export function nextDay(starsByDay: Readonly<Record<number, number>>): number {
   for (let d = 1; d <= PLAYABLE_DAYS; d++) if (!(starsByDay[d] > 0)) return d;
   return PLAYABLE_DAYS;

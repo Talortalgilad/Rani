@@ -1,8 +1,16 @@
-// The café menu. Stage 2 opens six items; later stages add more here
+// The café menu. Stage 4 opens eight items; the till stage adds the last two
 // (data only — the game logic reads this list, it does not hard-code items).
 // Art is inline SVG drawn in code, like the other games: no emoji, no images.
 
-export type MenuItemId = 'orange-juice' | 'cookie' | 'chocolate-cake' | 'milk' | 'croissant' | 'lemonade';
+export type MenuItemId =
+  | 'orange-juice'
+  | 'cookie'
+  | 'chocolate-cake'
+  | 'milk'
+  | 'croissant'
+  | 'lemonade'
+  | 'hot-chocolate'
+  | 'ice-cream';
 
 export interface MenuItem {
   id: MenuItemId;
@@ -10,6 +18,15 @@ export interface MenuItem {
   name: string;
   /** The name with partial niqqud, shown big in the order bubble (stage 2 reading). */
   pointed: string;
+  /** Grammatical gender, for quantity words: שני מיצים / שתי עוגיות (stage 4). */
+  gender: 'm' | 'f';
+  /** Singular form after "one" when it differs from the name (כוס חלב אחת). */
+  one?: string;
+  onePointed?: string;
+  /** Plural / construct form used after a quantity: מיצי תפוזים, עוגיות. */
+  plural: string;
+  /** The plural with partial niqqud, for the written order bubble. */
+  pluralPointed: string;
   /** Price in coins. Not shown yet; the till arrives in stage 5. */
   price: number;
   category: 'drink' | 'food' | 'sweet';
@@ -75,13 +92,41 @@ const lemonade = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" 
   <path d="M34 26 Q30 14 40 12 Q44 22 34 26 Z" fill="#58b368" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
 </svg>`;
 
+const hotChocolate = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path d="M24 38 L76 38 L71 82 Q70 89 62 89 L38 89 Q30 89 29 82 Z" fill="#f28ba8" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M76 48 Q92 50 90 62 Q88 74 73 72" fill="none" stroke="${INK}" stroke-width="5"/>
+  <ellipse cx="50" cy="38" rx="26" ry="8" fill="#7a4a2b" stroke="${INK}" stroke-width="3.6"/>
+  <circle cx="40" cy="35" r="8" fill="#ffffff" stroke="${INK}" stroke-width="3"/>
+  <circle cx="55" cy="32" r="9" fill="#ffffff" stroke="${INK}" stroke-width="3"/>
+  <circle cx="65" cy="37" r="6.4" fill="#fff4e0" stroke="${INK}" stroke-width="3"/>
+  <path d="M38 24 Q34 16 38 10 M56 22 Q52 14 56 8" fill="none" stroke="#c9d6df" stroke-width="4.4" stroke-linecap="round"/>
+  <circle cx="50" cy="64" r="9" fill="#ffd9e8" stroke="${INK}" stroke-width="3"/>
+  <path d="M45 64 Q50 69 55 64" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>
+  <ellipse cx="50" cy="94" rx="34" ry="5.4" fill="#cfe3f2" stroke="${INK}" stroke-width="3"/>
+</svg>`;
+
+const iceCream = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path d="M30 46 L70 46 L53 94 Q50 99 47 94 Z" fill="#e8b06a" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M36 58 L62 58 M40 70 L58 70 M44 82 L54 82 M40 48 L54 90 M60 48 L47 90" stroke="#c47f3a" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="36" cy="38" r="17" fill="#ffb7cf" stroke="${INK}" stroke-width="4"/>
+  <circle cx="64" cy="38" r="17" fill="#a8dcf7" stroke="${INK}" stroke-width="4"/>
+  <circle cx="50" cy="24" r="18" fill="#fff4e0" stroke="${INK}" stroke-width="4"/>
+  <path d="M36 30 Q42 38 36 46 M64 30 Q58 38 64 46" fill="none" stroke="#e88ca6" stroke-width="3.4" stroke-linecap="round"/>
+  <circle cx="50" cy="8" r="7" fill="#e2543e" stroke="${INK}" stroke-width="3.4"/>
+  <path d="M50 3 Q55 -3 62 0" fill="none" stroke="#58b368" stroke-width="3.4" stroke-linecap="round"/>
+  <circle cx="43" cy="20" r="2.2" fill="#e2543e"/><circle cx="56" cy="27" r="2.2" fill="#58b368"/>
+  <circle cx="32" cy="34" r="2.2" fill="#5aa7d6"/><circle cx="68" cy="42" r="2.2" fill="#ffd23c"/>
+</svg>`;
+
 export const MENU: MenuItem[] = [
-  { id: 'orange-juice', name: 'מיץ תפוזים', pointed: 'מִיץ תַּפּוּזִים', price: 2, category: 'drink', art: orangeJuice },
-  { id: 'cookie', name: 'עוגייה', pointed: 'עוּגִיָּה', price: 1, category: 'sweet', art: cookie },
-  { id: 'chocolate-cake', name: 'עוגת שוקולד', pointed: 'עוּגַת שׁוֹקוֹלָד', price: 3, category: 'sweet', art: chocolateCake },
-  { id: 'milk', name: 'חלב', pointed: 'חָלָב', price: 2, category: 'drink', art: milk },
-  { id: 'croissant', name: 'קרואסון', pointed: 'קְרוּאָסוֹן', price: 2, category: 'food', art: croissant },
-  { id: 'lemonade', name: 'לימונדה', pointed: 'לִימוֹנָדָה', price: 2, category: 'drink', art: lemonade },
+  { id: 'orange-juice', name: 'מיץ תפוזים', pointed: 'מִיץ תַּפּוּזִים', gender: 'm', plural: 'מיצי תפוזים', pluralPointed: 'מִיצֵי תַּפּוּזִים', price: 2, category: 'drink', art: orangeJuice },
+  { id: 'cookie', name: 'עוגייה', pointed: 'עוּגִיָּה', gender: 'f', plural: 'עוגיות', pluralPointed: 'עוּגִיּוֹת', price: 1, category: 'sweet', art: cookie },
+  { id: 'chocolate-cake', name: 'עוגת שוקולד', pointed: 'עוּגַת שׁוֹקוֹלָד', gender: 'f', plural: 'עוגות שוקולד', pluralPointed: 'עוּגוֹת שׁוֹקוֹלָד', price: 3, category: 'sweet', art: chocolateCake },
+  { id: 'milk', name: 'חלב', pointed: 'חָלָב', gender: 'f', one: 'כוס חלב', onePointed: 'כּוֹס חָלָב', plural: 'כוסות חלב', pluralPointed: 'כּוֹסוֹת חָלָב', price: 2, category: 'drink', art: milk },
+  { id: 'croissant', name: 'קרואסון', pointed: 'קְרוּאָסוֹן', gender: 'm', plural: 'קרואסונים', pluralPointed: 'קְרוּאָסוֹנִים', price: 2, category: 'food', art: croissant },
+  { id: 'lemonade', name: 'לימונדה', pointed: 'לִימוֹנָדָה', gender: 'f', plural: 'לימונדות', pluralPointed: 'לִימוֹנָדוֹת', price: 2, category: 'drink', art: lemonade },
+  { id: 'hot-chocolate', name: 'שוקו', pointed: 'שׁוֹקוֹ', gender: 'm', plural: 'שוקו', pluralPointed: 'שׁוֹקוֹ', price: 2, category: 'drink', art: hotChocolate },
+  { id: 'ice-cream', name: 'גלידה', pointed: 'גְּלִידָה', gender: 'f', plural: 'גלידות', pluralPointed: 'גְּלִידוֹת', price: 3, category: 'sweet', art: iceCream },
 ];
 
 export const itemById = (id: MenuItemId): MenuItem => MENU.find((i) => i.id === id) ?? MENU[0];
