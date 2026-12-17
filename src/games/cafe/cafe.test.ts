@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMALS } from './animals';
 import { MENU } from './menu';
-import { CUSTOMERS_PER_DAY, ITEMS_PER_ORDER, checkTray, feedbackLine, makeDay, starsForDay } from './orders';
+import { CUSTOMERS_PER_DAY, ITEMS_PER_ORDER, checkTray, feedbackLine, makeDay, makeDayFor, starsForDay } from './orders';
+import { PLAYABLE_DAYS, TOTAL_DAYS, dayConfig, isUnlocked, nextDay, recordDay } from './journey';
 
 describe('makeDay', () => {
   it('brings four different animals, each ordering two different menu items', () => {
@@ -102,5 +103,36 @@ describe('starsForDay', () => {
     expect(starsForDay(2)).toBe(2);
     expect(starsForDay(3)).toBe(1);
     expect(starsForDay(10)).toBe(1);
+  });
+});
+
+describe('journey (stage 3)', () => {
+  it('has 16 days, weeks 1-2 playable, weeks 3-4 locked coming soon', () => {
+    expect(TOTAL_DAYS).toBe(16);
+    expect(PLAYABLE_DAYS).toBe(8);
+    expect(dayConfig(1)).toMatchObject({ week: 1, customers: 3, menuSize: 4, itemsPerOrder: 1, orderStyle: 'picture', playable: true });
+    expect(dayConfig(8)).toMatchObject({ week: 2, customers: 4, menuSize: 6, itemsPerOrder: 2, orderStyle: 'word', celebration: true });
+    expect(dayConfig(9).playable).toBe(false);
+    expect(dayConfig(16)).toMatchObject({ week: 4, celebration: true, playable: false });
+  });
+  it('unlocks a day only after the previous day is finished', () => {
+    expect(isUnlocked(1, {})).toBe(true);
+    expect(isUnlocked(2, {})).toBe(false);
+    expect(isUnlocked(2, { 1: 2 })).toBe(true);
+    expect(isUnlocked(9, { 8: 3 })).toBe(false);
+  });
+  it('nextDay and recordDay keep best stars', () => {
+    expect(nextDay({})).toBe(1);
+    expect(nextDay({ 1: 3, 2: 1 })).toBe(3);
+    expect(recordDay({ 1: 3 }, 1, 1)).toEqual({ 1: 3 });
+    expect(recordDay({}, 4, 2)).toEqual({ 4: 2 });
+  });
+  it('week 1 days: 3 customers, one item from the first four', () => {
+    const day = makeDayFor(2, () => 0.42);
+    expect(day).toHaveLength(3);
+    for (const c of day) {
+      expect(c.order).toHaveLength(1);
+      expect(MENU.slice(0, 4).map((i) => i.id)).toContain(c.order[0]);
+    }
   });
 });

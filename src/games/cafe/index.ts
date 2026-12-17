@@ -10,21 +10,33 @@ import { buzz } from '../../haptics';
 import { MENU, itemById, type MenuItemId } from './menu';
 import { ANIMALS, WAITRESS } from './animals';
 import {
-  CUSTOMERS_PER_DAY,
   TRAY_MAX,
   checkTray,
   feedbackLine,
-  makeDay,
+  makeDayFor,
   starsForDay,
   type Customer,
 } from './orders';
+import {
+  PLAYABLE_DAYS,
+  WEEK_TITLES,
+  dayConfig,
+  isUnlocked,
+  nextDay,
+  recordDay,
+} from './journey';
 import './cafe.css';
 
 interface CafeSave {
   daysPlayed: number;
   bestStars: number;
   visits: Record<string, number>;
+  introSeen?: boolean;
+  starsByDay?: Record<number, number>;
 }
+
+const INTRO_VIDEO = '/cafe/cafe-intro.mp4';
+const INTRO_POSTER = '/cafe/cafe-intro-poster.jpg';
 
 const icon = `<svg viewBox="0 0 100 100" width="64" height="64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#fbe8cd"/><path d="M22 40 L78 40 L72 78 Q71 84 64 84 L36 84 Q29 84 28 78 Z" fill="#ffffff" stroke="#5b3a29" stroke-width="4" stroke-linejoin="round"/><path d="M78 48 Q92 50 90 60 Q88 70 75 68" fill="none" stroke="#5b3a29" stroke-width="4"/><path d="M40 30 Q36 22 40 15 M56 30 Q52 22 56 15" fill="none" stroke="#e2543e" stroke-width="4" stroke-linecap="round"/><circle cx="43" cy="58" r="3" fill="#5b3a29"/><circle cx="57" cy="58" r="3" fill="#5b3a29"/><path d="M44 66 Q50 71 56 66" fill="none" stroke="#5b3a29" stroke-width="3" stroke-linecap="round"/></svg>`;
 
@@ -32,7 +44,8 @@ let ctx: GameContext | null = null;
 let root: HTMLElement | null = null;
 let timers: number[] = [];
 let paused = false;
-let screen: 'start' | 'day' | 'summary' = 'start';
+let screen: 'intro' | 'start' | 'map' | 'day' | 'summary' = 'start';
+let currentDay = 1;
 
 let customers: Customer[] = [];
 let customerIndex = 0;
@@ -54,7 +67,7 @@ function clearTimers(): void {
 const current = (): Customer => customers[customerIndex];
 
 function saveState(): CafeSave {
-  return ctx!.load<CafeSave>('cafe', { daysPlayed: 0, bestStars: 0, visits: {} });
+  return ctx!.load<CafeSave>('cafe', { daysPlayed: 0, bestStars: 0, visits: {}, starsByDay: {} });
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -72,7 +85,9 @@ function render(): void {
   if (!root) return;
   root.innerHTML = '';
   root.classList.toggle('paused', paused);
-  if (screen === 'start') renderStart();
+  if (screen === 'intro') renderIntro();
+  else if (screen === 'start') renderStart();
+  else if (screen === 'map') renderMap();
   else if (screen === 'day') renderDay();
   else renderSummary();
 }
@@ -136,6 +151,43 @@ function waitressHtml(orderArt: string): string {
     <span class="waitress-tray"><span class="fly-items">${orderArt}</span></span>`;
 }
 
+function reducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
+function finishIntro(): void {
+  const save = saveState();
+  save.introSeen = true;
+  ctx!.save('cafe', save);
+  screen = 'start';
+  render();
+}
+
+function renderIntro(): void {
+  const wrap = el('div', 'cafe-intro');
+  const video = document.createElement('video');
+  video.className = 'cafe-intro-video';
+  video.src = INTRO_VIDEO;
+  video.poster = INTRO_POSTER;
+  video.autoplay = true;
+  video.muted = true;
+  video.playsInline = true;
+  video.setAttribute('aria-label', 'סרטון פתיחה: בית הקפה של החיות');
+  video.addEventListener('ended', finishIntro);
+  video.addEventListener('error', finishIntro);
+  const skip = el('button', 'cafe-big-btn cafe-skip', 'דלג');
+  skip.addEventListener('click', finishIntro);
+  const sound = el('button', 'cafe-big-btn secondary cafe-intro-sound', '🔊 עם צליל');
+  sound.addEventListener('click', () => {
+    video.muted = false;
+    void video.play().catch(() => undefined);
+    sound.remove();
+  });
+  wrap.append(video, skip, sound);
+  root!.append(wrap);
+  void video.play().catch(() => undefined);
+}
+
 function renderStart(): void {
   const scene = el('div', 'cafe-scene cafe-scene-full', backdropHtml());
   const others = ANIMALS.slice(0, 2);
@@ -145,15 +197,52 @@ function renderStart(): void {
   const overlay = el('div', 'cafe-overlay cafe-overlay-soft');
   overlay.append(el('div', 'big-art', MENU[4].art));
   const title = el('h2', '', 'בית הקפה של החיות');
-  const sub = el('p', '', 'היום ההזמנות כתובות במילים. את המלצרית!');
-  const open = el('button', 'cafe-big-btn', 'לפתוח את בית הקפה');
-  open.addEventListener('click', () => startDay());
-  overlay.append(title, sub, open);
+  const save = saveState();
+  const day = nextDay(save.starsByDay ?? {});
+  const sub = el('p', '', day <= 4 ? 'היום ההזמנות בתמונות. את המלצרית!' : 'היום ההזמנות כתובות במילים. את המלצרית!');
+  const open = el('button', 'cafe-big-btn', `להמשיך ליום ${day}`);
+  open.addEventListener('click', () => startDay(day));
+  const map = el('button', 'cafe-big-btn secondary', 'מפת המסע');
+  map.addEventListener('click', () => { screen = 'map'; render(); });
+  const watch = el('button', 'cafe-big-btn secondary', '🎬 לצפות בסרטון שוב');
+  watch.addEventListener('click', () => { screen = 'intro'; render(); });
+  overlay.append(title, sub, open, map, watch);
   root!.append(overlay);
 }
 
-function startDay(): void {
-  customers = makeDay();
+function renderMap(): void {
+  const save = saveState();
+  const stars = save.starsByDay ?? {};
+  const scene = el('div', 'cafe-scene cafe-scene-full', backdropHtml());
+  root!.append(scene);
+  const overlay = el('div', 'cafe-overlay cafe-overlay-soft cafe-map-overlay');
+  overlay.append(el('h2', '', 'מפת המסע'));
+  for (let week = 1; week <= 4; week++) {
+    overlay.append(el('div', 'cafe-week-title', `שבוע ${week}: ${WEEK_TITLES[week - 1]}${week > 2 ? ' · בקרוב' : ''}`));
+    const row = el('div', 'cafe-map-row');
+    for (let d = (week - 1) * 4 + 1; d <= week * 4; d++) {
+      const unlocked = isUnlocked(d, stars);
+      const btn = el('button', `cafe-day-btn${unlocked ? '' : ' locked'}${d % 4 === 0 ? ' party' : ''}`);
+      const dayStars = stars[d] ?? 0;
+      btn.innerHTML = d > PLAYABLE_DAYS
+        ? `<span class="day-num">${d}</span><span class="day-lock">🔒</span>`
+        : `<span class="day-num">${d}${d % 4 === 0 ? ' 🎉' : ''}</span><span class="day-stars">${'⭐'.repeat(dayStars)}${'☆'.repeat(3 - dayStars)}</span>`;
+      btn.disabled = !unlocked;
+      btn.setAttribute('aria-label', unlocked ? `יום ${d}` : `יום ${d} נעול`);
+      if (unlocked) btn.addEventListener('click', () => startDay(d));
+      row.append(btn);
+    }
+    overlay.append(row);
+  }
+  const back = el('button', 'cafe-big-btn secondary', 'חזרה');
+  back.addEventListener('click', () => { screen = 'start'; render(); });
+  overlay.append(back);
+  root!.append(overlay);
+}
+
+function startDay(day: number = currentDay): void {
+  currentDay = day;
+  customers = makeDayFor(day);
   customerIndex = 0;
   tray = [];
   corrections = 0;
@@ -197,9 +286,9 @@ function renderDay(): void {
   const c = current();
 
   const top = el('div', 'cafe-top');
-  top.append(el('div', 'cafe-title', 'בית הקפה של החיות'));
+  top.append(el('div', 'cafe-title', `בית הקפה של החיות · יום ${currentDay}`));
   const progress = el('div', 'cafe-progress');
-  for (let i = 0; i < CUSTOMERS_PER_DAY; i++) {
+  for (let i = 0; i < customers.length; i++) {
     progress.append(el('span', `dot${i < served ? ' done' : ''}`));
   }
   top.append(progress);
@@ -246,7 +335,7 @@ function renderDay(): void {
   trayRow.append(trayBox, serve);
 
   const menu = el('div', 'cafe-menu');
-  for (const item of MENU) {
+  for (const item of MENU.slice(0, dayConfig(currentDay).menuSize)) {
     const btn = el(
       'button',
       '',
@@ -262,6 +351,15 @@ function renderDay(): void {
 }
 
 function orderBubbleHtml(c: Customer): string {
+  if (dayConfig(currentDay).orderStyle === 'picture') {
+    const pics = c.order
+      .map((id) => {
+        const item = itemById(id);
+        return `<button type="button" class="order-word order-pic" data-item="${id}" aria-label="להקריא: ${item.name}"><span class="order-hint big" aria-hidden="true">${item.art}</span></button>`;
+      })
+      .join('');
+    return `<span class="order-lead">אֶפְשָׁר</span> ${pics} <span class="order-lead">?</span>`;
+  }
   const words = c.order
     .map((id) => {
       const item = itemById(id);
@@ -445,6 +543,7 @@ function finishDay(): void {
   const save = saveState();
   save.daysPlayed++;
   save.bestStars = Math.max(save.bestStars, stars);
+  save.starsByDay = recordDay(save.starsByDay ?? {}, currentDay, stars);
   ctx!.save('cafe', save);
   screen = 'summary';
   ctx!.sound.play('win');
@@ -471,12 +570,19 @@ function renderSummary(): void {
     'cafe-stars',
     [1, 2, 3].map((n) => `<span class="${n <= stars ? '' : 'off'}">⭐</span>`).join(''),
   );
-  const sub = el('p', '', `${served} לקוחות שמחים היום · ${served * 2} מנות הוגשו`);
-  const again = el('button', 'cafe-big-btn', 'עוד יום בבית הקפה');
-  again.addEventListener('click', () => ctx!.requestRound(startDay));
+  const sub = el('p', '', `${served} לקוחות שמחים היום · יום ${currentDay} במסע`);
+  overlay.append(starRow, sub);
+  if (dayConfig(currentDay).celebration) {
+    overlay.append(el('div', 'cafe-sticker', `🎉 מדבקת שבוע ${dayConfig(currentDay).week} נפתחה!`));
+  }
+  const next = Math.min(currentDay + 1, PLAYABLE_DAYS);
+  const again = el('button', 'cafe-big-btn', currentDay >= PLAYABLE_DAYS ? 'לשחק שוב את היום האחרון' : `ליום ${next}`);
+  again.addEventListener('click', () => ctx!.requestRound(() => startDay(next)));
+  const map = el('button', 'cafe-big-btn secondary', 'מפת המסע');
+  map.addEventListener('click', () => { screen = 'map'; render(); });
   const home = el('button', 'cafe-big-btn secondary', 'הביתה');
   home.addEventListener('click', () => ctx!.onExit());
-  overlay.append(starRow, sub, again, home);
+  overlay.append(again, map, home);
   root!.append(overlay);
 }
 
@@ -491,14 +597,15 @@ const cafe: GameModule = {
   mount(c: GameContext) {
     ctx = c;
     paused = false;
-    screen = 'start';
+    screen = !saveState().introSeen && !reducedMotion() ? 'intro' : 'start';
     root = el('div', 'cafe');
     c.container.append(root);
     render();
   },
-  canInterrupt: () => screen !== 'day' || !busy,
+  canInterrupt: () => screen === 'intro' || screen !== 'day' || !busy,
   pause() {
     paused = true;
+    root?.querySelector('video')?.pause();
     clearTimers();
     stopSpeaking();
     root?.classList.add('paused');

@@ -3,6 +3,7 @@
 
 import { ANIMALS, type Animal } from './animals';
 import { MENU, itemById, type MenuItemId } from './menu';
+import { dayConfig } from './journey';
 
 export interface Customer {
   animal: Animal;
@@ -22,10 +23,17 @@ export const TRAY_MAX = 4;
  * two different items from the menu. `rng` is injectable for tests.
  */
 export function makeDay(rng: () => number = Math.random): Customer[] {
-  const animals = shuffled(ANIMALS, rng).slice(0, CUSTOMERS_PER_DAY);
+  return makeDayFor(5, rng); // a week-2 day, as in stage 2
+}
+
+/** A journey day's customers, sized by that day's week (see journey.ts). */
+export function makeDayFor(day: number, rng: () => number = Math.random): Customer[] {
+  const cfg = dayConfig(day);
+  const menu = MENU.slice(0, cfg.menuSize);
+  const animals = shuffled(ANIMALS, rng).slice(0, cfg.customers);
   return animals.map((animal) => ({
     animal,
-    order: shuffled(MENU, rng).slice(0, ITEMS_PER_ORDER).map((item) => item.id),
+    order: shuffled(menu, rng).slice(0, cfg.itemsPerOrder).map((item) => item.id),
   }));
 }
 
