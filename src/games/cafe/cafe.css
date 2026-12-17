@@ -1503,3 +1503,59 @@
   .cafe-menu button.hint-glow { animation:none; box-shadow:0 4px 0 #8a5a33, 0 0 0 5px rgba(255,210,60,.9); }
   .cafe-bubble { transition:none; }
 }
+
+/* ---------- stage 5: the till (week 4) ---------- */
+.cafe-menu.menu-10 { grid-template-columns:repeat(5,1fr); }
+.cafe-menu.menu-10 button { min-height:74px; padding:4px 2px; }
+.cafe-menu.menu-10 .menu-art { width:38px; height:38px; }
+.cafe-menu.menu-10 .menu-name { font-size:clamp(11px,3vw,15px); }
+.menu-price { display:block; margin-top:2px; }
+.coin {
+  display:inline-flex; align-items:center; justify-content:center;
+  border-radius:50%; border:3px solid #b07a45; font-weight:800; color:#5b3a29;
+  background:radial-gradient(circle at 35% 30%, #ffeeb0, #ffd23c 65%, #f2b33c);
+  box-shadow:inset 0 0 0 3px rgba(255,248,236,.65), 0 2px 0 rgba(91,58,41,.35);
+}
+.coin-1 { width:26px; height:26px; font-size:14px; }
+.coin-5 { width:34px; height:34px; font-size:17px; border-color:#8a5a33;
+  background:radial-gradient(circle at 35% 30%, #fff3c4, #ffc93c 60%, #e89b2e); }
+.cafe-till {
+  background:linear-gradient(#fff8ec,#fbe8cd); border:3.5px solid #b07a45;
+  border-radius:20px; padding:10px 14px; display:flex; flex-direction:column;
+  gap:8px; box-shadow:0 4px 0 #8a5a33; color:#5b3a29;
+}
+.till-bill { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:baseline; }
+.till-title { font-weight:800; font-size:19px; }
+.till-line { font-size:16px; background:#fff; border:2px solid #e8c39a;
+  border-radius:999px; padding:2px 12px; }
+.till-total { font-weight:800; font-size:19px; color:#a34a3a; }
+.till-paid, .till-change { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.till-label { font-weight:700; font-size:17px; }
+.till-coins { display:inline-flex; gap:5px; }
+.till-paid-total { font-weight:800; font-size:20px; }
+.till-bowl {
+  display:inline-flex; align-items:center; gap:5px; min-height:52px; min-width:120px;
+  padding:5px 12px; background:#fff; border:3.5px dashed #b07a45;
+  border-radius:14px 14px 30px 30px;
+}
+.till-bowl-empty { opacity:.55; font-size:15px; }
+.till-bowl-coin { background:none; border:none; padding:0; cursor:pointer; min-width:44px; min-height:44px; }
+.till-bowl-coin.counting-now .coin { transform:scale(1.35); box-shadow:0 0 0 5px rgba(255,210,60,.85), 0 0 18px 6px rgba(255,210,60,.7); }
+.till-given { font-weight:800; font-size:18px; }
+.till-actions { display:flex; gap:10px; align-items:stretch; flex-wrap:wrap; }
+.cafe-coin-btn {
+  display:inline-flex; align-items:center; gap:8px; min-height:60px; padding:6px 16px;
+  font:inherit; font-weight:800; font-size:17px; color:#5b3a29; cursor:pointer;
+  background:#fff4e0; border:3px solid #b07a45; border-radius:16px; box-shadow:0 4px 0 #8a5a33;
+}
+.cafe-coin-btn:active { transform:translateY(2px); box-shadow:0 2px 0 #8a5a33; }
+.cafe-coin-btn:disabled, .till-submit:disabled, .till-bowl-coin:disabled { opacity:.55; cursor:default; }
+.till-submit { flex:1; min-height:60px; }
+.cafe-parent-toggle { font-size:15px; opacity:.92; }
+@media (orientation:landscape) {
+  .cafe-menu.menu-10 { grid-template-columns:repeat(10,1fr); }
+  .cafe-menu.menu-10 button { min-height:68px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .till-bowl-coin.counting-now .coin { transform:none; }
+}

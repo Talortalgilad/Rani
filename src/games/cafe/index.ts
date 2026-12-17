@@ -1,10 +1,9 @@
-// בית הקפה של החיות — stage 4 (SPEC-cafe.md §7.4) on the lively café and
-// the 16-day journey: week 3 is rush hour — two tables served in parallel
-// (no timer, the other customer waits patiently), orders with quantities
-// ("שני מיצי תפוזים ועוגייה אחת"), an order bubble that hides after a few
-// seconds (memory; tapping the animal re-shows it and counts for stars),
-// and a gentle glow on the next right item after 20s without an action.
-// Weeks 1–2 keep the single-table flow. No till / guest book yet.
+// בית הקפה של החיות — stage 5 (SPEC-cafe.md §7.5) on the lively café and
+// the 16-day journey: week 4 opens the till — prices on the counter, a bill
+// after serving, payment in 1- and 5-coins, and change counted back into a
+// bowl (a wrong bowl is counted together coin by coin, never punished).
+// Amounts are capped by the app's maths level; parents can switch the till
+// off on the start screen. Earlier weeks keep their flow. No guest book yet.
 
 import type { GameContext, GameModule } from '../types';
 import { speak, stopSpeaking } from '../../speech';
@@ -25,6 +24,17 @@ import {
   type Customer,
 } from './orders';
 import {
+  billTotal,
+  changeIsRight,
+  coinsPhrase,
+  countingSteps,
+  makePayment,
+  maxBillForLevel,
+  sumCoins,
+  type Bill,
+  type Coin,
+} from './till';
+import {
   PLAYABLE_DAYS,
   WEEK_TITLES,
   dayConfig,
@@ -40,6 +50,10 @@ interface CafeSave {
   visits: Record<string, number>;
   introSeen?: boolean;
   starsByDay?: Record<number, number>;
+  /** Parent setting (SPEC §9): week 4 with or without payment. Default on. */
+  tillOn?: boolean;
+  /** Tips collected at the till, for decorations in a later stage. */
+  tips?: number;
 }
 
 const INTRO_VIDEO = '/cafe/cafe-intro.mp4';
@@ -51,7 +65,13 @@ const icon = `<svg viewBox="0 0 100 100" width="64" height="64" xmlns="http://ww
 interface Slot {
   customer: Customer | null;
   tray: MenuItemId[];
-  state: 'empty' | 'entering' | 'ordering' | 'serving' | 'leaving';
+  state: 'empty' | 'entering' | 'ordering' | 'serving' | 'paying' | 'leaving';
+  /** Week 4 payment, once the tray was served right. */
+  bill: Bill | null;
+  /** Change coins Rani has put in the bowl so far. */
+  changeGiven: Coin[];
+  /** Counting the bowl together after a wrong amount (teaching, §3.3). */
+  counting: boolean;
   bubbleShown: boolean;
   feedback: string | null;
   /** The stuck-help glow already counted once for this customer (week 3+). */
@@ -99,7 +119,8 @@ function clearTimers(): void {
 const cfg = () => dayConfig(currentDay);
 const slotEl = (i: number): HTMLElement | null =>
   root?.querySelector<HTMLElement>(`.cafe-slot[data-slot="${i}"]`) ?? null;
-const anyBusy = (): boolean => slots.some((s) => s.state === 'entering' || s.state === 'serving' || s.state === 'leaving');
+const anyBusy = (): boolean => slots.some((s) => s.state === 'entering' || s.state === 'serving' || s.state === 'paying' || s.state === 'leaving');
+const tillActive = (): boolean => cfg().till && saveState().tillOn !== false;
 
 function saveState(): CafeSave {
   return ctx!.load<CafeSave>('cafe', { daysPlayed: 0, bestStars: 0, visits: {}, starsByDay: {} });
@@ -241,7 +262,9 @@ function renderStart(): void {
       ? 'היום ההזמנות בתמונות. את המלצרית!'
       : week === 2
         ? 'היום ההזמנות כתובות במילים. את המלצרית!'
-        : 'שעת העומס: שני שולחנות, כמויות וזיכרון. את המלצרית!',
+        : week === 3
+          ? 'שעת העומס: שני שולחנות, כמויות וזיכרון. את המלצרית!'
+          : 'הקופה נפתחה: מחירים, תשלום ועודף. את המלצרית!',
   );
   const open = el('button', 'cafe-big-btn', `להמשיך ליום ${day}`);
   open.addEventListener('click', () => startDay(day));
@@ -249,7 +272,20 @@ function renderStart(): void {
   map.addEventListener('click', () => { screen = 'map'; render(); });
   const watch = el('button', 'cafe-big-btn secondary', '🎬 לצפות בסרטון שוב');
   watch.addEventListener('click', () => { screen = 'intro'; render(); });
-  overlay.append(title, sub, open, map, watch);
+  const tillToggle = el(
+    'button',
+    'cafe-big-btn secondary cafe-parent-toggle',
+    `להורים: קופה ${save.tillOn === false ? 'כבויה' : 'דלוקה'}`,
+  );
+  tillToggle.setAttribute('aria-pressed', String(save.tillOn !== false));
+  tillToggle.addEventListener('click', () => {
+    const s = saveState();
+    s.tillOn = s.tillOn === false ? true : false;
+    ctx!.save('cafe', s);
+    ctx!.sound.play('pop', 700);
+    render();
+  });
+  overlay.append(title, sub, open, map, watch, tillToggle);
   root!.append(overlay);
 }
 
@@ -261,15 +297,13 @@ function renderMap(): void {
   const overlay = el('div', 'cafe-overlay cafe-overlay-soft cafe-map-overlay');
   overlay.append(el('h2', '', 'מפת המסע'));
   for (let week = 1; week <= 4; week++) {
-    overlay.append(el('div', 'cafe-week-title', `שבוע ${week}: ${WEEK_TITLES[week - 1]}${week > 3 ? ' · בקרוב' : ''}`));
+    overlay.append(el('div', 'cafe-week-title', `שבוע ${week}: ${WEEK_TITLES[week - 1]}`));
     const row = el('div', 'cafe-map-row');
     for (let d = (week - 1) * 4 + 1; d <= week * 4; d++) {
       const unlocked = isUnlocked(d, stars);
       const btn = el('button', `cafe-day-btn${unlocked ? '' : ' locked'}${d % 4 === 0 ? ' party' : ''}`);
       const dayStars = stars[d] ?? 0;
-      btn.innerHTML = d > PLAYABLE_DAYS
-        ? `<span class="day-num">${d}</span><span class="day-lock">🔒</span>`
-        : `<span class="day-num">${d}${d % 4 === 0 ? ' 🎉' : ''}</span><span class="day-stars">${'⭐'.repeat(dayStars)}${'☆'.repeat(3 - dayStars)}</span>`;
+      btn.innerHTML = `<span class="day-num">${d}${d % 4 === 0 ? ' 🎉' : ''}${unlocked ? '' : ' 🔒'}</span><span class="day-stars">${'⭐'.repeat(dayStars)}${'☆'.repeat(3 - dayStars)}</span>`;
       btn.disabled = !unlocked;
       btn.setAttribute('aria-label', unlocked ? `יום ${d}` : `יום ${d} נעול`);
       if (unlocked) btn.addEventListener('click', () => startDay(d));
@@ -286,7 +320,7 @@ function renderMap(): void {
 /* ---------- the day: one table (weeks 1–2) or two (week 3 rush) ---------- */
 
 function emptySlot(): Slot {
-  return { customer: null, tray: [], state: 'empty', bubbleShown: false, feedback: null, helpCounted: false };
+  return { customer: null, tray: [], state: 'empty', bubbleShown: false, feedback: null, helpCounted: false, bill: null, changeGiven: [], counting: false };
 }
 
 function seatNext(i: number): void {
@@ -295,6 +329,9 @@ function seatNext(i: number): void {
   slot.feedback = null;
   slot.bubbleShown = false;
   slot.helpCounted = false;
+  slot.bill = null;
+  slot.changeGiven = [];
+  slot.counting = false;
   if (nextCustomer < customers.length) {
     slot.customer = customers[nextCustomer++];
     slot.state = 'entering';
@@ -447,17 +484,22 @@ function renderDay(): void {
 
   const menu = el('div', `cafe-menu menu-${cfg().menuSize}`);
   for (const item of MENU.slice(0, cfg().menuSize)) {
+    const price = tillActive()
+      ? `<span class="menu-price" aria-hidden="true"><span class="coin coin-1">${item.price}</span></span>`
+      : '';
     const btn = el(
       'button',
       '',
-      `<span class="menu-art">${item.art}</span><span class="menu-name">${item.pointed}</span>`,
+      `<span class="menu-art">${item.art}</span><span class="menu-name">${item.pointed}</span>${price}`,
     );
     btn.dataset.item = item.id;
-    btn.setAttribute('aria-label', item.name);
+    btn.setAttribute('aria-label', tillActive() ? `${item.name}, ${coinsPhrase(item.price)}` : item.name);
     btn.addEventListener('click', () => addToTray(item.id));
     menu.append(btn);
   }
-  counter.append(trayRow, menu);
+  const paying = slots.findIndex((s) => s.state === 'paying');
+  if (paying >= 0) counter.append(tillPanelHtml(paying));
+  else counter.append(trayRow, menu);
 
   root!.append(top, scene, counter);
   refreshTray();
@@ -504,12 +546,18 @@ function slotHtml(slot: Slot, i: number): HTMLElement {
   );
   customer.setAttribute('role', 'button');
   customer.setAttribute('aria-label', c.animal.name);
+  if (slot.state === 'paying') customer.classList.add('happy');
   customer.append(el('div', 'animal', c.animal.art));
   const table = el('div', 'cafe-table');
+  const servedFood =
+    slot.state === 'paying' || slot.state === 'leaving'
+      ? c.order.map((id) => `<span class="served-item">${itemById(id).art}</span>`).join('') +
+        '<span class="steam big"><i></i><i></i><i></i></span>'
+      : '';
   table.innerHTML =
     '<span class="table-cloth" aria-hidden="true"></span>' +
     '<span class="table-vase" aria-hidden="true"><i></i></span>' +
-    '<span class="table-served"></span>';
+    `<span class="table-served${servedFood ? ' on' : ''}">${servedFood}</span>`;
   seat.append(customer, table);
   const nameTag = el('div', 'cafe-name-tag', c.animal.name);
   wrap.append(bubble, speakBtn, seat, nameTag);
@@ -620,6 +668,175 @@ function addToTray(id: MenuItemId): void {
   activity();
 }
 
+
+/* ---------- stage 5: the till (week 4) ---------- */
+
+const coinHtml = (coin: Coin, extra = ''): string =>
+  `<span class="coin coin-${coin} ${extra}" aria-hidden="true">${coin}</span>`;
+
+/** The payment panel that replaces the counter while a customer pays. */
+function tillPanelHtml(i: number): HTMLElement {
+  const slot = slots[i];
+  const c = slot.customer!;
+  const bill = slot.bill!;
+  const panel = el('div', 'cafe-till');
+  const lines = c.lines
+    .map((l) => {
+      const item = itemById(l.id);
+      return `<span class="till-line">${quantityPhrase(l)} · ${item.price * l.count}</span>`;
+    })
+    .join('');
+  const given = sumCoins(slot.changeGiven);
+  panel.innerHTML = `
+    <div class="till-bill" role="status">
+      <span class="till-title">החשבון של ${c.animal.name.split(' ')[0]}</span>
+      ${lines}
+      <span class="till-total">סך הכול: ${coinsPhrase(bill.total)}</span>
+    </div>
+    <div class="till-paid">
+      <span class="till-label">${c.animal.name.split(' ')[0]} שילמה:</span>
+      <span class="till-coins">${bill.paid.map((coin) => coinHtml(coin)).join('')}</span>
+      <span class="till-paid-total">${bill.paidTotal}</span>
+    </div>
+    <div class="till-change">
+      <span class="till-label">${bill.change === 0 ? 'תשלום מדויק! אין צורך בעודף' : 'כמה עודף להחזיר? שימי מטבעות בקערה:'}</span>
+      <span class="till-bowl" id="till-bowl"></span>
+      <span class="till-given" aria-live="polite">${given > 0 ? `בקערה: ${given}` : ''}</span>
+    </div>`;
+  const bowl = panel.querySelector<HTMLElement>('#till-bowl')!;
+  slot.changeGiven.forEach((coin, ci) => {
+    const btn = el('button', 'till-bowl-coin', coinHtml(coin));
+    btn.setAttribute('aria-label', `להוציא מהקערה מטבע של ${coin}`);
+    btn.disabled = slot.counting;
+    btn.addEventListener('click', () => {
+      if (paused || slots[i].counting) return;
+      slots[i].changeGiven.splice(ci, 1);
+      ctx!.sound.play('pop', 520);
+      render();
+    });
+    bowl.append(btn);
+  });
+  if (slot.changeGiven.length === 0) bowl.append(el('span', 'till-bowl-empty', 'הקערה ריקה'));
+  const actions = el('div', 'till-actions');
+  for (const coin of [1, 5] as Coin[]) {
+    const btn = el('button', 'cafe-coin-btn', `${coinHtml(coin)}<span>להוסיף ${coin}</span>`);
+    btn.setAttribute('aria-label', `להוסיף לקערה מטבע של ${coin}`);
+    btn.disabled = slot.counting;
+    btn.addEventListener('click', () => {
+      if (paused || slots[i].counting || slots[i].state !== 'paying') return;
+      slots[i].changeGiven.push(coin);
+      ctx!.sound.play('pop', coin === 5 ? 980 : 760);
+      render();
+    });
+    actions.append(btn);
+  }
+  const submit = el(
+    'button',
+    'cafe-serve till-submit',
+    bill.change === 0 ? 'תודה, אין עודף!' : 'לתת את העודף',
+  );
+  submit.disabled = slot.counting;
+  submit.addEventListener('click', () => submitChange(i));
+  actions.append(submit);
+  panel.append(actions);
+  return panel;
+}
+
+function startPayment(i: number): void {
+  const slot = slots[i];
+  if (!slot.customer || slot.state !== 'serving') return;
+  const total = billTotal(slot.customer.lines);
+  let bill = makePayment(total);
+  // Maths-level cap (§3.3): at the gentlest level keep change under five.
+  const level = ctx!.getSettings().mathLevel;
+  if (maxBillForLevel(level) <= 10 && bill.change >= 5) {
+    bill = makePayment(total, () => 0); // exact payment instead
+  }
+  slot.bill = bill;
+  slot.changeGiven = [];
+  slot.counting = false;
+  slot.state = 'paying';
+  activeSlot = i;
+  setBubble(i, `החשבון ${coinsPhrase(bill.total)}`);
+  showBubble(i, false);
+  speak(
+    bill.change === 0
+      ? `החשבון ${coinsPhrase(bill.total)}. שילמתי בדיוק!`
+      : `החשבון ${coinsPhrase(bill.total)}. הנה ${coinsPhrase(bill.paidTotal)}`,
+  );
+  ctx!.sound.play('bell', 1175);
+  render();
+  activity();
+}
+
+function submitChange(i: number): void {
+  const slot = slots[i];
+  if (paused || !slot.customer || slot.state !== 'paying' || !slot.bill || slot.counting) return;
+  const bill = slot.bill;
+  if (changeIsRight(bill, slot.changeGiven)) {
+    slot.state = 'serving';
+    const save = saveState();
+    save.tips = (save.tips ?? 0) + 1;
+    ctx!.save('cafe', save);
+    setBubble(i, bill.change === 0 ? 'בדיוק! תודה רבה' : 'תודה על העודף!');
+    showBubble(i, false);
+    speak(bill.change === 0 ? 'בדיוק! תודה רבה' : 'תודה על העודף! והנה טיפ בשבילך');
+    ctx!.sound.play('bonus');
+    buzz(20);
+    render();
+    const scene = root?.querySelector<HTMLElement>('.cafe-scene');
+    if (scene) {
+      scene.insertAdjacentHTML('beforeend', confettiHtml());
+      const hearts = el('div', `cafe-hearts${cfg().tables === 2 ? ` hearts-slot-${i}` : ''}`);
+      hearts.innerHTML = '<span></span><span></span><span></span><span></span><span></span>';
+      scene.append(hearts);
+    }
+    later(() => leaveSlot(i), 1500);
+    return;
+  }
+  // Wrong bowl: count together, coin by coin — teaching, not a test (§3.3).
+  slot.counting = true;
+  const given = [...slot.changeGiven];
+  const steps = countingSteps(given);
+  speak('בואי נספור יחד');
+  render();
+  steps.forEach((step, si) => {
+    later(() => {
+      const coins = root?.querySelectorAll<HTMLElement>('.till-bowl-coin');
+      coins?.forEach((coinEl, ci) => coinEl.classList.toggle('counting-now', ci === si));
+      speak(String(step));
+      ctx!.sound.play('pop', 660 + si * 70);
+    }, 650 + si * 650);
+  });
+  later(() => {
+    if (slots[i].state !== 'paying') return;
+    slots[i].changeGiven = [];
+    slots[i].counting = false;
+    setBubble(i, `החשבון ${coinsPhrase(bill.total)}, שילמתי ${bill.paidTotal}. כמה עודף?`);
+    showBubble(i, false);
+    speak(`החשבון ${coinsPhrase(bill.total)}, שילמתי ${bill.paidTotal}. כמה עודף להחזיר?`);
+    render();
+    activity();
+  }, 750 + steps.length * 650);
+}
+
+/** Wave goodbye and walk out through the door, then seat the next customer. */
+function leaveSlot(i: number): void {
+  const slot = slots[i];
+  if (slot.state !== 'serving' && slot.state !== 'paying') return;
+  slot.state = 'leaving';
+  const customerEl = slotEl(i)?.querySelector<HTMLElement>('.cafe-customer');
+  customerEl?.classList.remove('tasting');
+  customerEl?.classList.add('leaving');
+  root?.querySelector('#cafe-door')?.classList.remove('closed');
+  root?.querySelector('#cafe-door')?.classList.add('open');
+  setBubble(i, 'להתראות!');
+  showBubble(i, false);
+  ctx!.sound.play('bell', 1568);
+  for (let s = 0; s < 4; s++) later(() => ctx!.sound.play('step', 170), 200 + s * 220);
+  later(() => advanceSlot(i), 1150);
+}
+
 function serveTray(): void {
   const i = activeSlot;
   const slot = slots[i];
@@ -703,17 +920,9 @@ function serveTray(): void {
 
   later(() => {
     if (slots[i].state !== 'serving') return;
-    slots[i].state = 'leaving';
-    customerEl?.classList.remove('tasting');
-    customerEl?.classList.add('leaving');
-    root?.querySelector('#cafe-door')?.classList.remove('closed');
-    root?.querySelector('#cafe-door')?.classList.add('open');
-    setBubble(i, 'להתראות!');
-    ctx!.sound.play('bell', 1568);
-    for (let s = 0; s < 4; s++) later(() => ctx!.sound.play('step', 170), 200 + s * 220);
+    if (tillActive()) startPayment(i);
+    else leaveSlot(i);
   }, 2500);
-
-  later(() => advanceSlot(i), 3600);
 }
 
 /** The served customer has left: seat the next one at this table, or finish. */
@@ -831,23 +1040,24 @@ function renderSummary(): void {
   scene.append(party);
   root!.append(scene);
   const overlay = el('div', 'cafe-overlay cafe-overlay-soft cafe-overlay-party');
-  overlay.append(el('h2', '', 'סוף היום בבית הקפה'));
+  overlay.append(el('h2', '', currentDay >= PLAYABLE_DAYS ? 'חגיגת סיום המסע!' : 'סוף היום בבית הקפה'));
   const starRow = el(
     'div',
     'cafe-stars',
     [1, 2, 3].map((n) => `<span class="${n <= stars ? '' : 'off'}">⭐</span>`).join(''),
   );
+  const tips = saveState().tips ?? 0;
   const sub = el(
     'p',
     '',
-    `${served} לקוחות שמחים היום · יום ${currentDay} במסע${reshows > 0 ? ` · ${reshows} הצצות חוזרות` : ''}`,
+    `${served} לקוחות שמחים היום · יום ${currentDay} במסע${reshows > 0 ? ` · ${reshows} הצצות חוזרות` : ''}${cfg().till && tips > 0 ? ` · ${tips} טיפים בקופה` : ''}`,
   );
   overlay.append(starRow, sub);
   if (dayConfig(currentDay).celebration) {
     overlay.append(el('div', 'cafe-sticker', `🎉 מדבקת שבוע ${dayConfig(currentDay).week} נפתחה!`));
   }
   const next = Math.min(currentDay + 1, PLAYABLE_DAYS);
-  const again = el('button', 'cafe-big-btn', currentDay >= PLAYABLE_DAYS ? 'לשחק שוב את היום האחרון' : `ליום ${next}`);
+  const again = el('button', 'cafe-big-btn', currentDay >= PLAYABLE_DAYS ? 'לשחק שוב את יום החגיגה' : `ליום ${next}`);
   again.addEventListener('click', () => ctx!.requestRound(() => startDay(next)));
   const map = el('button', 'cafe-big-btn secondary', 'מפת המסע');
   map.addEventListener('click', () => { screen = 'map'; render(); });
@@ -891,6 +1101,9 @@ const cafe: GameModule = {
         slot.state = 'ordering';
         slotEl(i)?.querySelector('.cafe-customer')?.classList.remove('entering');
         showBubble(i, false);
+      } else if (slot.state === 'paying') {
+        slot.counting = false;
+        render();
       } else if (slot.state === 'serving' || slot.state === 'leaving') {
         advanceSlot(i);
       } else if (slot.state === 'ordering' && slot.bubbleShown) {

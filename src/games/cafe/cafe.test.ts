@@ -16,6 +16,16 @@ import {
   starsForDay,
 } from './orders';
 import { PLAYABLE_DAYS, TOTAL_DAYS, dayConfig, isUnlocked, nextDay, recordDay } from './journey';
+import {
+  billTotal,
+  changeIsRight,
+  coinsFor,
+  coinsPhrase,
+  countingSteps,
+  makePayment,
+  maxBillForLevel,
+  sumCoins,
+} from './till';
 
 describe('makeDay', () => {
   it('brings four different animals, each ordering two different menu items', () => {
@@ -30,8 +40,8 @@ describe('makeDay', () => {
     }
   });
 
-  it('the stage-4 menu has eight items, each with pointed words and a gender', () => {
-    expect(MENU).toHaveLength(8);
+  it('the stage-5 menu has ten items, each with pointed words, a gender and a price', () => {
+    expect(MENU).toHaveLength(10);
     for (const item of MENU) {
       expect(item.pointed.length).toBeGreaterThan(0);
       expect(item.plural.length).toBeGreaterThan(0);
@@ -40,6 +50,12 @@ describe('makeDay', () => {
     }
     expect(MENU.map((i) => i.id)).toContain('hot-chocolate');
     expect(MENU.map((i) => i.id)).toContain('ice-cream');
+    expect(MENU.map((i) => i.id)).toContain('pancakes');
+    expect(MENU.map((i) => i.id)).toContain('fruit-salad');
+    for (const item of MENU) {
+      expect(item.price).toBeGreaterThanOrEqual(1);
+      expect(item.price).toBeLessThanOrEqual(5);
+    }
   });
 
   it('only orders from the menu, whatever the rng does', () => {
@@ -210,16 +226,17 @@ describe('quantities (stage 4)', () => {
   });
 });
 
-describe('journey (stage 4)', () => {
-  it('has 16 days, weeks 1-3 playable, week 4 locked coming soon', () => {
+describe('journey (stage 5)', () => {
+  it('has 16 days, all four weeks playable, week 4 is the till', () => {
     expect(TOTAL_DAYS).toBe(16);
-    expect(PLAYABLE_DAYS).toBe(12);
+    expect(PLAYABLE_DAYS).toBe(16);
     expect(dayConfig(1)).toMatchObject({ week: 1, customers: 3, menuSize: 4, itemsPerOrder: 1, orderStyle: 'picture', tables: 1, memory: false, playable: true });
     expect(dayConfig(8)).toMatchObject({ week: 2, customers: 4, menuSize: 6, itemsPerOrder: 2, orderStyle: 'word', celebration: true });
     expect(dayConfig(9)).toMatchObject({ week: 3, playable: true, celebration: false });
     expect(dayConfig(12)).toMatchObject({ week: 3, celebration: true, playable: true });
-    expect(dayConfig(13).playable).toBe(false);
-    expect(dayConfig(16)).toMatchObject({ week: 4, celebration: true, playable: false });
+    expect(dayConfig(13)).toMatchObject({ week: 4, customers: 6, menuSize: 10, till: true, playable: true });
+    expect(dayConfig(16)).toMatchObject({ week: 4, celebration: true, playable: true });
+    expect(dayConfig(12).till).toBe(false);
   });
   it('unlocks a day only after the previous day is finished', () => {
     expect(isUnlocked(1, {})).toBe(true);
@@ -227,13 +244,16 @@ describe('journey (stage 4)', () => {
     expect(isUnlocked(2, { 1: 2 })).toBe(true);
     expect(isUnlocked(9, { 8: 3 })).toBe(true);
     expect(isUnlocked(12, { 11: 1 })).toBe(true);
-    expect(isUnlocked(13, { 12: 3 })).toBe(false);
+    expect(isUnlocked(13, { 12: 3 })).toBe(true);
+    expect(isUnlocked(13, {})).toBe(false);
+    expect(isUnlocked(16, { 15: 1 })).toBe(true);
   });
   it('nextDay and recordDay keep best stars', () => {
     expect(nextDay({})).toBe(1);
     expect(nextDay({ 1: 3, 2: 1 })).toBe(3);
-    const all = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, 3]));
-    expect(nextDay(all)).toBe(12);
+    const all = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [i + 1, 3]));
+    expect(nextDay(all)).toBe(16);
+    expect(nextDay({ ...all, 16: 0 })).toBe(16);
     expect(recordDay({ 1: 3 }, 1, 1)).toEqual({ 1: 3 });
     expect(recordDay({}, 4, 2)).toEqual({ 4: 2 });
   });
@@ -244,5 +264,80 @@ describe('journey (stage 4)', () => {
       expect(c.order).toHaveLength(1);
       expect(MENU.slice(0, 4).map((i) => i.id)).toContain(c.order[0]);
     }
+  });
+});
+
+describe('till (stage 5)', () => {
+  it('bills an order with quantities', () => {
+    // two orange juices (2 each) + one cookie (1) = 5
+    expect(billTotal([{ id: 'orange-juice', count: 2 }, { id: 'cookie', count: 1 }])).toBe(5);
+    expect(billTotal([{ id: 'pancakes', count: 2 }, { id: 'fruit-salad', count: 1 }])).toBe(8);
+    expect(billTotal([])).toBe(0);
+  });
+
+  it('breaks amounts into 5- and 1-coins', () => {
+    expect(coinsFor(0)).toEqual([]);
+    expect(coinsFor(3)).toEqual([1, 1, 1]);
+    expect(coinsFor(5)).toEqual([5]);
+    expect(coinsFor(12)).toEqual([5, 5, 1, 1]);
+    for (let n = 0; n <= 20; n++) expect(sumCoins(coinsFor(n))).toBe(n);
+  });
+
+  it('payment is exact, rounded up to five, or five more — change always makeable', () => {
+    expect(makePayment(7, () => 0)).toMatchObject({ total: 7, paidTotal: 7, change: 0 });
+    expect(makePayment(7, () => 0.5)).toMatchObject({ total: 7, paidTotal: 10, change: 3 });
+    expect(makePayment(7, () => 0.95)).toMatchObject({ total: 7, paidTotal: 15, change: 8 });
+    expect(makePayment(10, () => 0.95).change).toBe(0); // already a round five
+    for (const total of [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 15]) {
+      for (const roll of [0, 0.29, 0.3, 0.6, 0.84, 0.85, 0.999]) {
+        const bill = makePayment(total, () => roll);
+        expect(bill.paidTotal).toBeGreaterThanOrEqual(total);
+        expect(bill.change).toBe(bill.paidTotal - total);
+        expect(sumCoins(bill.paid)).toBe(bill.paidTotal);
+        expect(sumCoins(coinsFor(bill.change))).toBe(bill.change);
+        expect(changeIsRight(bill, coinsFor(bill.change))).toBe(true);
+      }
+    }
+  });
+
+  it('exact payment needs an empty bowl; a wrong bowl is not right', () => {
+    const exact = makePayment(5, () => 0.5);
+    expect(exact.change).toBe(0);
+    expect(changeIsRight(exact, [])).toBe(true);
+    expect(changeIsRight(exact, [1])).toBe(false);
+    const bill = makePayment(7, () => 0.5);
+    expect(changeIsRight(bill, [1, 1, 1])).toBe(true);
+    expect(changeIsRight(bill, [5])).toBe(false);
+    expect(changeIsRight(bill, [])).toBe(false);
+  });
+
+  it('counting together walks the cumulative totals', () => {
+    expect(countingSteps([])).toEqual([]);
+    expect(countingSteps([1, 1, 1])).toEqual([1, 2, 3]);
+    expect(countingSteps([5, 1, 1])).toEqual([5, 6, 7]);
+  });
+
+  it('caps bills by maths level and phrases coins in Hebrew', () => {
+    expect(maxBillForLevel(1)).toBe(10);
+    expect(maxBillForLevel(3)).toBe(15);
+    expect(maxBillForLevel('auto')).toBe(15);
+    expect(maxBillForLevel(undefined)).toBe(15);
+    expect(coinsPhrase(1)).toBe('מטבע אחד');
+    expect(coinsPhrase(2)).toBe('שני מטבעות');
+    expect(coinsPhrase(5)).toBe('חמישה מטבעות');
+    expect(coinsPhrase(10)).toBe('עשרה מטבעות');
+  });
+
+  it('week 4 days: 6 customers from a 10-item menu, bills within the gentle cap', () => {
+    for (const seed of [0, 0.3, 0.7, 0.999]) {
+      const day = makeDayFor(14, () => seed);
+      expect(day).toHaveLength(6);
+      expect(new Set(day.map((c) => c.animal.id)).size).toBe(6);
+      for (const c of day) {
+        for (const id of c.order) expect(MENU.map((i) => i.id)).toContain(id);
+        expect(billTotal(c.lines)).toBeLessThanOrEqual(maxBillForLevel(1));
+      }
+    }
+    expect(ANIMALS).toHaveLength(6);
   });
 });

@@ -1,9 +1,8 @@
 // The café journey (SPEC-cafe §2.3, build stages 3–4): 16 days in 4 weeks.
-// Weeks 1–3 are playable now; week 4 (the till) is a later build stage and
-// shows on the map as locked "coming soon" days.
+// All four weeks are playable now; week 4 adds the till (stage 5).
 
 export const TOTAL_DAYS = 16;
-export const PLAYABLE_DAYS = 12;
+export const PLAYABLE_DAYS = 16;
 
 export interface DayConfig {
   day: number;
@@ -20,6 +19,8 @@ export interface DayConfig {
   tables: 1 | 2;
   /** Week 3: the order bubble hides after a few seconds (memory). */
   memory: boolean;
+  /** Week 4: prices on the counter, payment and change (stage 5). */
+  till: boolean;
   celebration: boolean;
   playable: boolean;
 }
@@ -35,6 +36,7 @@ export function dayConfig(day: number): DayConfig {
     quantities: week >= 3,
     tables: (week >= 3 ? 2 : 1) as 1 | 2,
     memory: week >= 3,
+    till: week >= 4,
   };
   if (week === 1) return { ...base, customers: 3, menuSize: 4, itemsPerOrder: 1, orderStyle: 'picture' };
   if (week === 2) return { ...base, customers: 4, menuSize: 6, itemsPerOrder: 2, orderStyle: 'word' };
