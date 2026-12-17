@@ -7,8 +7,9 @@ import blocks from './blocks';
 import squishy from './squishy';
 import runner from './runner';
 import cafe from './cafe';
+import diff from './diff';
 
-export const games: GameModule[] = [brickBreaker, memory, traffic, english, blocks, squishy, runner, cafe];
+export const games: GameModule[] = [brickBreaker, memory, traffic, english, blocks, squishy, runner, cafe, diff];
 
 // Miniatures for the 3D lobby. Loaded only when the lobby needs them, because they bring Three.js with them;
 // a game without one gets a basic island automatically.
@@ -20,6 +21,7 @@ blocks.lobbyIsland = (ctx) => import('./blocks/lobby-island').then((m) => m.crea
 squishy.lobbyIsland = (ctx) => import('./squishy/lobby-island').then((m) => m.createLobbyIsland(ctx));
 runner.lobbyIsland = (ctx) => import('./runner/lobby-island').then((m) => m.createLobbyIsland(ctx));
 cafe.lobbyIsland = (ctx) => import('./cafe/lobby-island').then((m) => m.createLobbyIsland(ctx));
+diff.lobbyIsland = (ctx) => import('./diff/lobby-island').then((m) => m.createLobbyIsland(ctx));
 
 export const comingSoon = [
   { title: 'בקרוב', color: '#c9c4cf' },
