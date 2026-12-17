@@ -341,3 +341,89 @@ describe('till (stage 5)', () => {
     expect(ANIMALS).toHaveLength(6);
   });
 });
+
+import { DECOR, buyDecor, chooseDecor, dayTip, type DecorState } from './decor';
+import { STICKER_VISITS, guestBook, recordVisit, stickerJustUnlocked } from './guestbook';
+
+describe('guest book (stage 6)', () => {
+  it('a card per animal: silhouette before the first visit, sticker from the third', () => {
+    const fresh = guestBook({});
+    expect(fresh).toHaveLength(6);
+    for (const entry of fresh) {
+      expect(entry.met).toBe(false);
+      expect(entry.sticker).toBe(false);
+      expect(entry.favouriteName.length).toBeGreaterThan(0);
+    }
+    const book = guestBook({ 'noa-rabbit': 1, 'mitsi-cat': STICKER_VISITS, 'dubi-bear': 7 });
+    const byId = Object.fromEntries(book.map((e) => [e.animal.id, e]));
+    expect(byId['noa-rabbit']).toMatchObject({ visits: 1, met: true, sticker: false });
+    expect(byId['mitsi-cat'].sticker).toBe(true);
+    expect(byId['dubi-bear'].sticker).toBe(true);
+    expect(byId['popi-panda'].met).toBe(false);
+  });
+
+  it('recordVisit counts without mutating, sticker opens exactly on visit three', () => {
+    const before = { 'noa-rabbit': 2 };
+    const after = recordVisit(before, 'noa-rabbit');
+    expect(before).toEqual({ 'noa-rabbit': 2 });
+    expect(after).toEqual({ 'noa-rabbit': 3 });
+    expect(recordVisit({}, 'mitsi-cat')).toEqual({ 'mitsi-cat': 1 });
+    expect(stickerJustUnlocked(0)).toBe(false);
+    expect(stickerJustUnlocked(2)).toBe(true);
+    expect(stickerJustUnlocked(3)).toBe(false);
+  });
+});
+
+describe('decorations (stage 6)', () => {
+  const empty: DecorState = { tips: 0, decorOwned: [], decorChosen: [] };
+
+  it('has at least six decorations with rising prices and SVG art', () => {
+    expect(DECOR.length).toBeGreaterThanOrEqual(6);
+    for (const item of DECOR) {
+      expect(item.price).toBeGreaterThan(0);
+      expect(item.art).toContain('<svg');
+    }
+    const prices = DECOR.map((d) => d.price);
+    expect(Math.max(...prices)).toBeGreaterThan(Math.min(...prices));
+  });
+
+  it('buying spends tips, owns and chooses; not enough tips changes nothing', () => {
+    const rich: DecorState = { tips: 10, decorOwned: [], decorChosen: [] };
+    const bought = buyDecor(rich, 'plant');
+    expect(bought.ok).toBe(true);
+    if (bought.ok) {
+      expect(bought.state.tips).toBe(6);
+      expect(bought.state.decorOwned).toEqual(['plant']);
+      expect(bought.state.decorChosen).toEqual(['plant']);
+    }
+    expect(rich.tips).toBe(10); // input untouched
+    expect(buyDecor(empty, 'plant')).toEqual({ ok: false, reason: 'not-enough-tips' });
+    expect(buyDecor(rich, 'nope')).toEqual({ ok: false, reason: 'unknown' });
+    if (bought.ok) expect(buyDecor(bought.state, 'plant')).toEqual({ ok: false, reason: 'owned' });
+  });
+
+  it('choosing toggles and replaces within a category (one tablecloth at a time)', () => {
+    let state: DecorState = { tips: 20, decorOwned: [], decorChosen: [] };
+    for (const id of ['cloth-pink', 'cloth-blue', 'balloons']) {
+      const r = buyDecor(state, id);
+      if (r.ok) state = r.state;
+    }
+    expect(state.decorChosen).toContain('cloth-blue');
+    expect(state.decorChosen.includes('cloth-pink')).toBe(false);
+    expect(state.decorChosen).toContain('balloons');
+    state = chooseDecor(state, 'cloth-pink');
+    expect(state.decorChosen).toContain('cloth-pink');
+    expect(state.decorChosen.includes('cloth-blue')).toBe(false);
+    state = chooseDecor(state, 'cloth-pink'); // tap again: take it down
+    expect(state.decorChosen.includes('cloth-pink')).toBe(false);
+    expect(chooseDecor(state, 'rug')).toBe(state); // not owned: no-op
+  });
+
+  it('day tips are one per star, so decorations are reachable before week 4', () => {
+    expect(dayTip(3)).toBe(3);
+    expect(dayTip(1)).toBe(1);
+    expect(dayTip(0)).toBe(0);
+    // a week of good days already affords the first decorations
+    expect(dayTip(3) * 4).toBeGreaterThanOrEqual(DECOR[0].price);
+  });
+});

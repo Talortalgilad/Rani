@@ -1,9 +1,10 @@
-// בית הקפה של החיות — stage 5 (SPEC-cafe.md §7.5) on the lively café and
-// the 16-day journey: week 4 opens the till — prices on the counter, a bill
-// after serving, payment in 1- and 5-coins, and change counted back into a
-// bowl (a wrong bowl is counted together coin by coin, never punished).
-// Amounts are capped by the app's maths level; parents can switch the till
-// off on the start screen. Earlier weeks keep their flow. No guest book yet.
+// בית הקפה של החיות — stage 6 (SPEC-cafe.md §7.6), the last stage: the
+// guest book (a card per animal, favourite order, visits, a sticker from
+// the third visit) and decorations bought with tips — tablecloths, a plant,
+// a sign, balloons, a rug and string lights that stay in the scene every
+// day. Tips come from the till and from finishing a day (one per star).
+// Earlier stages keep their flow: intro video, 16-day journey, two tables,
+// memory bubbles and the till.
 
 import type { GameContext, GameModule } from '../types';
 import { speak, stopSpeaking } from '../../speech';
@@ -42,6 +43,8 @@ import {
   nextDay,
   recordDay,
 } from './journey';
+import { DECOR, buyDecor, chooseDecor, dayTip, type DecorState } from './decor';
+import { guestBook, recordVisit, stickerJustUnlocked } from './guestbook';
 import './cafe.css';
 
 interface CafeSave {
@@ -52,8 +55,10 @@ interface CafeSave {
   starsByDay?: Record<number, number>;
   /** Parent setting (SPEC §9): week 4 with or without payment. Default on. */
   tillOn?: boolean;
-  /** Tips collected at the till, for decorations in a later stage. */
+  /** Tips collected at the till and at day's end, for decorations (§4). */
   tips?: number;
+  decorOwned?: string[];
+  decorChosen?: string[];
 }
 
 const INTRO_VIDEO = '/cafe/cafe-intro.mp4';
@@ -83,7 +88,7 @@ let root: HTMLElement | null = null;
 let timers: number[] = [];
 const namedTimers = new Map<string, number>();
 let paused = false;
-let screen: 'intro' | 'start' | 'map' | 'day' | 'summary' = 'start';
+let screen: 'intro' | 'start' | 'map' | 'day' | 'summary' | 'guests' | 'decor' = 'start';
 let currentDay = 1;
 
 let customers: Customer[] = [];
@@ -93,6 +98,8 @@ let activeSlot = 0;
 let corrections = 0;
 let reshows = 0; // bubble re-shows + counted help, week 3 memory (SPEC §3.4)
 let served = 0;
+let dayStickers: string[] = []; // animals whose sticker opened today
+let dayTipsEarned = 0;
 
 function later(fn: () => void, ms: number): void {
   timers.push(window.setTimeout(fn, ms));
@@ -145,12 +152,42 @@ function render(): void {
   else if (screen === 'start') renderStart();
   else if (screen === 'map') renderMap();
   else if (screen === 'day') renderDay();
+  else if (screen === 'guests') renderGuests();
+  else if (screen === 'decor') renderDecor();
   else renderSummary();
+}
+
+/** Chosen decorations (§4), as scene classes + extra elements. */
+function decorState(): DecorState {
+  const save = saveState();
+  return { tips: save.tips ?? 0, decorOwned: save.decorOwned ?? [], decorChosen: save.decorChosen ?? [] };
+}
+
+function decorClasses(): string {
+  return decorState().decorChosen.map((id) => ` decor-${id}`).join('');
+}
+
+function decorHtml(): string {
+  const chosen = decorState().decorChosen;
+  let html = '';
+  if (chosen.includes('lights')) {
+    html += `<div class="cafe-string-lights" aria-hidden="true">${'<span></span>'.repeat(9)}</div>`;
+  }
+  if (chosen.includes('sign')) {
+    html += '<div class="cafe-wall-sign" aria-hidden="true"><span class="wall-sign-cup"></span>בית הקפה</div>';
+  }
+  if (chosen.includes('plant')) {
+    html += '<div class="cafe-big-plant" aria-hidden="true"><span class="plant-leaves"><i></i><i></i><i></i></span><span class="plant-pot"></span></div>';
+  }
+  if (chosen.includes('balloons')) {
+    html += '<div class="cafe-balloons" aria-hidden="true"><span class="balloon b1"></span><span class="balloon b2"></span><span class="balloon b3"></span></div>';
+  }
+  return html;
 }
 
 /** The café room itself: window, lamps, menu board, floor. Pure decoration. */
 function backdropHtml(): string {
-  return `
+  return `${decorHtml()}
   <div class="cafe-wall"></div>
   <div class="cafe-bunting" aria-hidden="true">${'<span></span>'.repeat(9)}</div>
   <div class="cafe-window" aria-hidden="true">
@@ -244,7 +281,7 @@ function renderIntro(): void {
 }
 
 function renderStart(): void {
-  const scene = el('div', 'cafe-scene cafe-scene-full', backdropHtml());
+  const scene = el('div', `cafe-scene cafe-scene-full${decorClasses()}`, backdropHtml());
   const others = ANIMALS.slice(0, 2);
   scene.innerHTML += sideTableHtml(others[0].art, 'start', '0s');
   scene.innerHTML += sideTableHtml(others[1].art, 'end', '-1.4s');
@@ -270,6 +307,10 @@ function renderStart(): void {
   open.addEventListener('click', () => startDay(day));
   const map = el('button', 'cafe-big-btn secondary', 'מפת המסע');
   map.addEventListener('click', () => { screen = 'map'; render(); });
+  const guests = el('button', 'cafe-big-btn secondary', '📖 ספר האורחים');
+  guests.addEventListener('click', () => { screen = 'guests'; render(); });
+  const decor = el('button', 'cafe-big-btn secondary', `🎨 לקשט · ${save.tips ?? 0} טיפים`);
+  decor.addEventListener('click', () => { screen = 'decor'; render(); });
   const watch = el('button', 'cafe-big-btn secondary', '🎬 לצפות בסרטון שוב');
   watch.addEventListener('click', () => { screen = 'intro'; render(); });
   const tillToggle = el(
@@ -285,14 +326,116 @@ function renderStart(): void {
     ctx!.sound.play('pop', 700);
     render();
   });
-  overlay.append(title, sub, open, map, watch, tillToggle);
+  overlay.append(title, sub, open, map, guests, decor, watch, tillToggle);
+  root!.append(overlay);
+}
+
+
+/** The guest book (§4): a card per animal, silhouette until she first visits. */
+function renderGuests(): void {
+  const scene = el('div', `cafe-scene cafe-scene-full${decorClasses()}`, backdropHtml());
+  root!.append(scene);
+  const overlay = el('div', 'cafe-overlay cafe-overlay-soft cafe-scroll-overlay');
+  overlay.append(el('h2', '', 'ספר האורחים'));
+  const grid = el('div', 'cafe-guest-grid');
+  for (const entry of guestBook(saveState().visits)) {
+    const card = el('div', `cafe-guest-card${entry.met ? '' : ' unmet'}`);
+    card.innerHTML = `
+      <div class="guest-art" aria-hidden="true">${entry.animal.art}</div>
+      <div class="guest-name">${entry.met ? entry.animal.name : 'עוד לא באה לבקר'}</div>
+      ${entry.met
+        ? `<div class="guest-fav">הכי אוהבת: ${entry.favouriteName}</div>
+           <div class="guest-visits">ביקרה ${entry.visits} ${entry.visits === 1 ? 'פעם' : 'פעמים'}</div>
+           ${entry.sticker ? '<div class="guest-sticker">⭐ מדבקה</div>' : `<div class="guest-sticker locked">מדבקה בביקור השלישי</div>`}`
+        : '<div class="guest-fav">מי זו תהיה?</div>'}`;
+    if (entry.met) {
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', entry.animal.name);
+      card.addEventListener('click', () => {
+        card.classList.remove('giggle');
+        void card.offsetWidth;
+        card.classList.add('giggle');
+        speak(`${entry.animal.greeting}. הכי אוהבת ${entry.favouriteName}`);
+        ctx!.sound.play('pop', 880);
+      });
+    }
+    grid.append(card);
+  }
+  overlay.append(grid);
+  const back = el('button', 'cafe-big-btn secondary', 'חזרה');
+  back.addEventListener('click', () => { screen = 'start'; render(); });
+  overlay.append(back);
+  root!.append(overlay);
+}
+
+/** Decorating (§4): buy with tips, tap an owned one to put it up / take it down. */
+function renderDecor(): void {
+  const scene = el('div', `cafe-scene cafe-scene-full${decorClasses()}`, backdropHtml());
+  scene.innerHTML += sideTableHtml(ANIMALS[0].art, 'start', '0s');
+  scene.innerHTML += sideTableHtml(ANIMALS[1].art, 'end', '-1.4s');
+  root!.append(scene);
+  const state = decorState();
+  const overlay = el('div', 'cafe-overlay cafe-overlay-soft cafe-scroll-overlay');
+  overlay.append(el('h2', '', 'לקשט את בית הקפה'));
+  overlay.append(el('p', 'cafe-tips-line', `יש לך ${state.tips} טיפים`));
+  const grid = el('div', 'cafe-decor-grid');
+  for (const item of DECOR) {
+    const owned = state.decorOwned.includes(item.id);
+    const chosen = state.decorChosen.includes(item.id);
+    const afford = state.tips >= item.price;
+    const card = el('button', `cafe-decor-card${chosen ? ' chosen' : ''}${owned ? ' owned' : ''}`);
+    card.innerHTML = `
+      <span class="decor-art" aria-hidden="true">${item.art}</span>
+      <span class="decor-name">${item.name}</span>
+      <span class="decor-price">${owned ? (chosen ? '✓ בבית הקפה' : 'בארון — ללחוץ לתלות') : `${item.price} טיפים${afford ? '' : ' · עוד קצת ויהיה שלך'}`}</span>`;
+    card.setAttribute(
+      'aria-label',
+      owned ? `${item.name}, ${chosen ? 'תלוי בבית הקפה' : 'בארון'}` : `${item.name}, ${item.price} טיפים`,
+    );
+    card.addEventListener('click', () => {
+      const current = decorState();
+      if (current.decorOwned.includes(item.id)) {
+        const next = chooseDecor(current, item.id);
+        const save = saveState();
+        save.decorChosen = next.decorChosen;
+        ctx!.save('cafe', save);
+        ctx!.sound.play('pop', 760);
+        render();
+        return;
+      }
+      const result = buyDecor(current, item.id);
+      if (!result.ok) {
+        // Not enough tips yet: a gentle wiggle, never a failure message.
+        card.classList.remove('wiggle');
+        void card.offsetWidth;
+        card.classList.add('wiggle');
+        speak(`עוד קצת טיפים ו${item.name} יהיה שלך`);
+        ctx!.sound.play('gentle');
+        return;
+      }
+      const save = saveState();
+      save.tips = result.state.tips;
+      save.decorOwned = result.state.decorOwned;
+      save.decorChosen = result.state.decorChosen;
+      ctx!.save('cafe', save);
+      speak(`יש! ${item.name} בבית הקפה`);
+      ctx!.sound.play('bonus');
+      buzz(20);
+      render();
+    });
+    grid.append(card);
+  }
+  overlay.append(grid);
+  const back = el('button', 'cafe-big-btn secondary', 'חזרה');
+  back.addEventListener('click', () => { screen = 'start'; render(); });
+  overlay.append(back);
   root!.append(overlay);
 }
 
 function renderMap(): void {
   const save = saveState();
   const stars = save.starsByDay ?? {};
-  const scene = el('div', 'cafe-scene cafe-scene-full', backdropHtml());
+  const scene = el('div', `cafe-scene cafe-scene-full${decorClasses()}`, backdropHtml());
   root!.append(scene);
   const overlay = el('div', 'cafe-overlay cafe-overlay-soft cafe-map-overlay');
   overlay.append(el('h2', '', 'מפת המסע'));
@@ -350,6 +493,8 @@ function startDay(day: number = currentDay): void {
   corrections = 0;
   reshows = 0;
   served = 0;
+  dayStickers = [];
+  dayTipsEarned = 0;
   for (let i = 0; i < slots.length; i++) seatNext(i);
   screen = 'day';
   render();
@@ -459,7 +604,7 @@ function renderDay(): void {
   const rush = cfg().tables === 2;
   const scene = el(
     'div',
-    `cafe-scene daypart-${Math.min(served, 2)}${rush ? ' cafe-rush' : ''}`,
+    `cafe-scene daypart-${Math.min(served, 2)}${rush ? ' cafe-rush' : ''}${decorClasses()}`,
     backdropHtml(),
   );
   scene.addEventListener('click', onSceneTap);
@@ -915,7 +1060,8 @@ function serveTray(): void {
   }, 1150);
 
   const save = saveState();
-  save.visits[c.animal.id] = (save.visits[c.animal.id] ?? 0) + 1;
+  if (stickerJustUnlocked(save.visits[c.animal.id] ?? 0)) dayStickers.push(c.animal.name);
+  save.visits = recordVisit(save.visits, c.animal.id);
   ctx!.save('cafe', save);
 
   later(() => {
@@ -1020,6 +1166,8 @@ function finishDay(): void {
   save.daysPlayed++;
   save.bestStars = Math.max(save.bestStars, stars);
   save.starsByDay = recordDay(save.starsByDay ?? {}, currentDay, stars);
+  dayTipsEarned = dayTip(stars);
+  save.tips = (save.tips ?? 0) + dayTipsEarned;
   ctx!.save('cafe', save);
   screen = 'summary';
   ctx!.sound.play('win');
@@ -1030,7 +1178,7 @@ function finishDay(): void {
 
 function renderSummary(): void {
   const stars = starsForDay(corrections, reshows);
-  const scene = el('div', 'cafe-scene cafe-scene-full daypart-2', backdropHtml());
+  const scene = el('div', `cafe-scene cafe-scene-full daypart-2${decorClasses()}`, backdropHtml());
   scene.innerHTML += sideTableHtml(ANIMALS[0].art, 'start', '0s');
   scene.innerHTML += sideTableHtml(ANIMALS[2].art, 'end', '-0.8s');
   scene.querySelectorAll('.cafe-side').forEach((g) => g.classList.add('clapping'));
@@ -1050,9 +1198,12 @@ function renderSummary(): void {
   const sub = el(
     'p',
     '',
-    `${served} לקוחות שמחים היום · יום ${currentDay} במסע${reshows > 0 ? ` · ${reshows} הצצות חוזרות` : ''}${cfg().till && tips > 0 ? ` · ${tips} טיפים בקופה` : ''}`,
+    `${served} לקוחות שמחים היום · יום ${currentDay} במסע${reshows > 0 ? ` · ${reshows} הצצות חוזרות` : ''} · קיבלת ${dayTipsEarned} טיפים (יש לך ${tips})`,
   );
   overlay.append(starRow, sub);
+  for (const name of dayStickers) {
+    overlay.append(el('div', 'cafe-sticker', `⭐ מדבקה חדשה בספר האורחים: ${name}`));
+  }
   if (dayConfig(currentDay).celebration) {
     overlay.append(el('div', 'cafe-sticker', `🎉 מדבקת שבוע ${dayConfig(currentDay).week} נפתחה!`));
   }
@@ -1061,9 +1212,13 @@ function renderSummary(): void {
   again.addEventListener('click', () => ctx!.requestRound(() => startDay(next)));
   const map = el('button', 'cafe-big-btn secondary', 'מפת המסע');
   map.addEventListener('click', () => { screen = 'map'; render(); });
+  const guestsBtn = el('button', 'cafe-big-btn secondary', '📖 ספר האורחים');
+  guestsBtn.addEventListener('click', () => { screen = 'guests'; render(); });
+  const decorBtn = el('button', 'cafe-big-btn secondary', '🎨 לקשט');
+  decorBtn.addEventListener('click', () => { screen = 'decor'; render(); });
   const home = el('button', 'cafe-big-btn secondary', 'הביתה');
   home.addEventListener('click', () => ctx!.onExit());
-  overlay.append(again, map, home);
+  overlay.append(again, map, guestsBtn, decorBtn, home);
   root!.append(overlay);
 }
 

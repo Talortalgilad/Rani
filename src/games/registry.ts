@@ -19,6 +19,7 @@ english.lobbyIsland = (ctx) => import('./english/lobby-island').then((m) => m.cr
 blocks.lobbyIsland = (ctx) => import('./blocks/lobby-island').then((m) => m.createLobbyIsland(ctx));
 squishy.lobbyIsland = (ctx) => import('./squishy/lobby-island').then((m) => m.createLobbyIsland(ctx));
 runner.lobbyIsland = (ctx) => import('./runner/lobby-island').then((m) => m.createLobbyIsland(ctx));
+cafe.lobbyIsland = (ctx) => import('./cafe/lobby-island').then((m) => m.createLobbyIsland(ctx));
 
 export const comingSoon = [
   { title: 'בקרוב', color: '#c9c4cf' },
