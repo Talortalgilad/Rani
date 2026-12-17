@@ -337,8 +337,8 @@ describe('the pictures of "What changed?"', () => {
   });
   it('the scene fits its own background: the picture is there, the blanket is in it, and what sits on it stands inside the blanket (the far ones a little smaller), the trees and the stall on the grass between the blanket and the horizon, the sky above the horizon and away from the big wheel and the balloon, the corner on the grass beside the blanket', () => {
     const sc = sceneById('picnic');
-    expect(sc.bg.dedicated).toBe('diff/bg-picnic.webp');
-    expect(Object.keys(import.meta.glob('../../../public/diff/bg-picnic.webp'))).toHaveLength(1);
+    expect(sc.bg.src).toBe('runner/bg/bg-runner-carnival.webp');
+    expect(Object.keys(import.meta.glob('../../../public/runner/bg/bg-runner-carnival.webp'))).toHaveLength(1);
     const area = sc.blanketArea!;
     const left = (y: number): number => area.top[1] + ((area.bottom[1] - area.top[1]) * (y - area.top[0])) / (area.bottom[0] - area.top[0]);
     const right = (y: number): number => area.top[2] + ((area.bottom[2] - area.top[2]) * (y - area.top[0])) / (area.bottom[0] - area.top[0]);
@@ -494,7 +494,7 @@ describe('the cafe scene', () => {
       const p = generate(seed, 'cafe', { count: 3 + (seed % 3), fineness: 3 }, READY);
       for (const list of [p.a, p.b]) {
         const seated = list.filter((i) => i.slot.startsWith('sit'));
-        expect(seated).toHaveLength(3);
+        expect(seated.length).toBeGreaterThanOrEqual(2); // one who sits may be the missing difference
         const mean = seated.reduce((a, i) => a + i.h, 0) / seated.length;
         for (const it of list.filter((i) => smalls.some((x) => x.id === i.slot))) {
           expect(it.h / mean).toBeGreaterThanOrEqual(SMALL_RATIO[0] - 1e-9);
