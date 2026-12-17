@@ -423,3 +423,106 @@ describe('difficulty presets', () => {
     for (const p of DIFF_PRESETS) expect(p.level.count).toBeLessThanOrEqual(maxDiffsOf(sceneById('picnic')));
   });
 });
+
+describe('the cafe scene', () => {
+  it('500 seeds: every cafe picture keeps every rule of fairness, with the asked count, and the two pictures are the same except for the differences', () => {
+    const types = { missing: 0, swap: 0, color: 0 };
+    for (let seed = 1; seed <= 500; seed++) {
+      const lv = levelOf(seed);
+      const p = generate(seed, 'cafe', lv, READY);
+      expect(p.scene).toBe('cafe');
+      expect(audit(p, READY)).toEqual([]);
+      expect(p.diffs).toHaveLength(lv.count);
+      expect(p.a.length).toBeGreaterThanOrEqual(10);
+      for (const d of p.diffs) types[d.type]++;
+      const changed = new Set(p.diffs.map((d) => d.slot));
+      for (const it of p.a) if (!changed.has(it.slot)) expect(p.b.find((x) => x.slot === it.slot)).toEqual(it);
+      for (const it of p.b) if (!changed.has(it.slot)) expect(p.a.find((x) => x.slot === it.slot)).toEqual(it);
+      if (lv.fineness === 1) expect(p.diffs.every((d) => d.type !== 'color')).toBe(true);
+      // one difference in each half, spread over the quarters, apart from each other
+      expect(p.diffs.some((d) => rectHalf(d.rect) === 0)).toBe(true);
+      expect(p.diffs.some((d) => rectHalf(d.rect) === 1)).toBe(true);
+    }
+    // eslint-disable-next-line no-console
+    console.log(`cafe 500 seeds: differences: ${JSON.stringify(types)}`);
+    expect(types.missing).toBeGreaterThan(100);
+    expect(types.swap).toBeGreaterThan(100);
+    expect(types.color).toBeGreaterThan(50);
+  });
+  it('the same seed always makes the same cafe picture, and the presets fit the cafe too', () => {
+    for (const seed of [1, 7, 99]) expect(generate(seed, 'cafe', { count: 4, fineness: 2 }, READY)).toEqual(generate(seed, 'cafe', { count: 4, fineness: 2 }, READY));
+    expect(maxDiffsOf(sceneById('cafe'))).toBe(6);
+    for (const p of DIFF_PRESETS) {
+      expect(p.level.count).toBeLessThanOrEqual(maxDiffsOf(sceneById('cafe')));
+      const pic = generate(42, 'cafe', p.level, READY);
+      expect(pic.diffs).toHaveLength(p.level.count);
+      expect(audit(pic, READY)).toEqual([]);
+    }
+    // six differences at the hardest preset, as far as the places allow
+    let six = 0;
+    for (let seed = 1; seed <= 60; seed++) if (generate(seed, 'cafe', { count: 6, fineness: 3 }, READY).diffs.length === 6) six++;
+    expect(six).toBeGreaterThan(0);
+  });
+  it('the places of the cafe: 12 places in layers, every pool can be filled from the pictures there are, and the background is drawn by the code', () => {
+    const s = sceneById('cafe');
+    expect(s.bg.painted).toBe('cafe');
+    expect(s.slots).toHaveLength(12);
+    expect(new Set(s.slots.map((x) => x.layer)).size).toBeGreaterThanOrEqual(4);
+    for (const slot of s.slots) if (slot.pool !== 'squish') expect(s.pools[slot.pool].length).toBeGreaterThanOrEqual(3);
+    for (const k of Object.values(s.pools).flat()) expect(ASSETS[k]).toBeTruthy();
+    // the small things (the food and the toy on the table) change only from fineness 3
+    expect(new Set(s.slots.filter((x) => x.size === 'small').map((x) => x.id))).toEqual(new Set(['food-1', 'food-2', 'food-3', 'toy']));
+    for (let seed = 1; seed <= 200; seed++) {
+      const p = generate(seed, 'cafe', { count: 4, fineness: 1 }, READY);
+      for (const d of p.diffs) expect(['food-1', 'food-2', 'food-3', 'toy']).not.toContain(d.slot);
+    }
+  });
+  it('the layout of the cafe: the hanging decorations and the sign are above the counter, the shelf and the plant beside it, the ones who sit at the table with their faces never covered, and the food and the toy on the table in the gaps between them at 45-55% of their height', () => {
+    const sc = sceneById('cafe');
+    const sits = sc.slots.filter((x) => x.id.startsWith('sit'));
+    const smalls = sc.slots.filter((x) => x.size === 'small');
+    for (const sm of smalls) for (const st of sits) expect(Math.abs(sm.x - st.x)).toBeGreaterThan(70);
+    // by the places, against the background the code draws: windows and board above y=340, counter top at 438, table cloth from 612
+    for (const id of ['lamp-left', 'lamp-right', 'sign']) expect(sc.slots.find((x) => x.id === id)!.y).toBeLessThan(340);
+    for (const id of ['shelf', 'plant']) {
+      const slot = sc.slots.find((x) => x.id === id)!;
+      expect(slot.y).toBeGreaterThan(340);
+      expect(slot.y).toBeLessThan(470);
+    }
+    let worst = 0;
+    for (let seed = 1; seed <= 500; seed++) {
+      const p = generate(seed, 'cafe', { count: 3 + (seed % 3), fineness: 3 }, READY);
+      for (const list of [p.a, p.b]) {
+        const seated = list.filter((i) => i.slot.startsWith('sit'));
+        expect(seated).toHaveLength(3);
+        const mean = seated.reduce((a, i) => a + i.h, 0) / seated.length;
+        for (const it of list.filter((i) => smalls.some((x) => x.id === i.slot))) {
+          expect(it.h / mean).toBeGreaterThanOrEqual(SMALL_RATIO[0] - 1e-9);
+          expect(it.h / mean).toBeLessThanOrEqual(SMALL_RATIO[1] + 1e-9);
+          expect(it.y + it.h).toBeGreaterThan(612); // standing on the table cloth
+          for (const st of seated) expect(it.y + it.h).toBeGreaterThan(st.y + st.h);
+        }
+        for (const it of seated) {
+          worst = Math.max(worst, covered(it, list));
+          expect(covered(it, list)).toBeLessThanOrEqual(SEAT_COVER);
+          expect(coveredIn({ x: it.x, y: it.y, w: it.w, h: it.h / 3 }, it, list)).toBe(0);
+        }
+        // the hanging things and the sign are seen whole (nothing in front of them)
+        for (const it of list.filter((i) => ['lamp-left', 'lamp-right', 'sign'].includes(i.slot))) expect(covered(it, list)).toBe(0);
+      }
+    }
+    // eslint-disable-next-line no-console
+    console.log(`cafe: the worst cover of one who sits, in 1000 pictures: ${(worst * 100).toFixed(1)}%`);
+  });
+  it('a player who only uses the hint finishes every cafe picture of 500 seeds', () => {
+    for (let seed = 1; seed <= 500; seed++) {
+      const p = generate(seed, 'cafe', levelOf(seed), READY);
+      const found = new Set<number>();
+      p.diffs.forEach((d, i) => {
+        expect(hitDiff(p, d.rect.x + d.rect.w / 2, d.rect.y + d.rect.h / 2, found)).toBe(i);
+        found.add(i);
+      });
+      expect(found.size).toBe(p.diffs.length);
+    }
+  });
+});

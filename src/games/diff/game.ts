@@ -5,10 +5,14 @@ import { fillColors, loadStore, newSquishy, type SquishyData } from '../squishy/
 import { originalColors, shapeInfo } from '../squishy/shapes';
 import type { GameContext } from '../types';
 import { loadArt, prepareSquishies, type DiffArt } from './art';
-import { DIFF_PRESETS, generate, hitDiff, IMG_H, IMG_W, maxDiffsOf, MIN_COUNT, sceneById, rectCenter, rectQuarter, ringOf, RING_MAX, type Diff, type Item, type Level, type Picture, type SquishyPick } from './gen';
+import { DIFF_PRESETS, SCENES, generate, hitDiff, IMG_H, IMG_W, maxDiffsOf, MIN_COUNT, sceneById, rectCenter, rectQuarter, ringOf, RING_MAX, type Diff, type Item, type Level, type Picture, type SquishyPick } from './gen';
 import { drawScene, type Entry } from './render';
 
-const SCENE = 'picnic';
+/** the scenes she can choose on the opening screen */
+const SCENE_CHOICES: { id: string; label: string }[] = [
+  { id: 'picnic', label: '🧺 פיקניק' },
+  { id: 'cafe', label: '☕ בית הקפה' },
+];
 const DEFAULT_LEVEL: Level = { count: 3, fineness: 1 };
 /** a tap that moves more than this is not a tap (px) */
 const TAP_MOVE = 14;
@@ -53,6 +57,8 @@ function squishyPool(): SquishyPick[] {
 class DiffGame {
   private root = document.createElement('div');
   private art: DiffArt | null = null;
+  private arts = new Map<string, DiffArt>();
+  private sceneId = 'picnic';
   private pool: SquishyPick[] = [];
   private level: Level;
   private pic!: Picture;
@@ -96,8 +102,10 @@ class DiffGame {
   private needsDraw = true;
 
   constructor(private c: GameContext) {
+    const savedScene = c.load<string | null>('scene', null);
+    if (savedScene && SCENES.some((x) => x.id === savedScene)) this.sceneId = savedScene;
     const lv = c.load<Partial<Level> | null>('level', null);
-    this.level = { count: Math.min(maxDiffsOf(sceneById(SCENE)), Math.max(MIN_COUNT, Math.round(Number(lv?.count) || DEFAULT_LEVEL.count))), fineness: Math.min(4, Math.max(1, Math.round(Number(lv?.fineness) || DEFAULT_LEVEL.fineness))) };
+    this.level = { count: Math.min(maxDiffsOf(sceneById(this.sceneId)), Math.max(MIN_COUNT, Math.round(Number(lv?.count) || DEFAULT_LEVEL.count))), fineness: Math.min(4, Math.max(1, Math.round(Number(lv?.fineness) || DEFAULT_LEVEL.fineness))) };
     this.reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     try {
       this.lab = sessionStorage.getItem('diff-lab') === '1';
@@ -176,7 +184,7 @@ class DiffGame {
   private buildPanel(): void {
     const p = this.panel;
     p.innerHTML = `
-      <label>מספר ההבדלים<b data-v="count"></b><input type="range" min="${MIN_COUNT}" max="${maxDiffsOf(sceneById(SCENE))}" step="1" data-k="count"></label>
+      <label>מספר ההבדלים<b data-v="count"></b><input type="range" min="${MIN_COUNT}" max="${maxDiffsOf(sceneById(this.sceneId))}" step="1" data-k="count"></label>
       <label>דרגת העדינות<b data-v="fineness"></b><input type="range" min="1" max="4" step="1" data-k="fineness"></label>
       <label>הזרע של התמונה<input type="number" data-seed min="1" max="999999999" step="1"></label>
       <div class="df-note">עדינות 1: חסר והתחלף. 2 ומעלה: גם צבע. מ-3: חפצים קטנים יותר. המספרים חלים על התמונה הבאה.</div>
@@ -231,7 +239,7 @@ class DiffGame {
     o.hidden = s === 'play';
     if (s === 'loading' || s === 'ready') {
       const presets = DIFF_PRESETS;
-      o.innerHTML = `<div class="df-card"><h2>מה השתנה? 🔍</h2><p>שובי בלבל את התמונה!</p><p>מצאי מה השתנה.</p><div class="df-row" role="group" aria-label="רמת קושי">${presets.map((p, i) => `<button type="button" class="df-chip${this.level.count === p.level.count && this.level.fineness === p.level.fineness ? ' on' : ''}" data-preset="${i}">${p.label}</button>`).join('')}</div><button type="button" class="df-go" data-go ${s === 'ready' ? '' : 'disabled'}>יאללה!</button>${s === 'loading' ? '<div class="df-note">טוענת…</div>' : ''}</div>`;
+      o.innerHTML = `<div class="df-card"><h2>מה השתנה? 🔍</h2><p>שובי בלבל את התמונה!</p><p>מצאי מה השתנה.</p><div class="df-row" role="group" aria-label="בחירת תמונה">${SCENE_CHOICES.map((sc) => `<button type="button" class="df-chip${this.sceneId === sc.id ? ' on' : ''}" data-scene="${sc.id}">${sc.label}</button>`).join('')}</div><div class="df-row" role="group" aria-label="רמת קושי">${presets.map((p, i) => `<button type="button" class="df-chip${this.level.count === p.level.count && this.level.fineness === p.level.fineness ? ' on' : ''}" data-preset="${i}">${p.label}</button>`).join('')}</div><button type="button" class="df-go" data-go ${s === 'ready' ? '' : 'disabled'}>יאללה!</button>${s === 'loading' ? '<div class="df-note">טוענת…</div>' : ''}</div>`;
       o.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.addEventListener('click', () => {
         this.level = presets[Number(b.dataset.preset)].level;
         this.c.save('level', this.level);
@@ -239,21 +247,51 @@ class DiffGame {
         if (this.art) this.newPicture(undefined, false);
         this.show(s);
       }));
+      o.querySelectorAll<HTMLButtonElement>('[data-scene]').forEach((b) => b.addEventListener('click', () => void this.chooseScene(b.dataset.scene!, s)));
       o.querySelector('[data-go]')!.addEventListener('click', () => s === 'ready' && this.begin());
     }
   }
 
   private async loadAll(): Promise<void> {
     try {
-      this.art = await loadArt(SCENE);
       this.pool = squishyPool();
-      await prepareSquishies(this.art, this.pool.map((p) => ({ sq: p.id, kind: `sq:${p.shape}` }) as Item));
+      this.art = await this.artFor(this.sceneId);
     } catch {
       /* the scene is drawn with what there is */
     }
     if (this.dead || !this.art) return;
     this.newPicture(undefined, false);
     this.show('ready');
+  }
+
+  /** the pictures of a scene, loaded once and kept (the other scene is ready when she goes back to it) */
+  private async artFor(sceneId: string): Promise<DiffArt> {
+    let art = this.arts.get(sceneId);
+    if (!art) {
+      art = await loadArt(sceneId);
+      this.arts.set(sceneId, art);
+      await prepareSquishies(art, this.pool.map((p) => ({ sq: p.id, kind: `sq:${p.shape}` }) as Item));
+    }
+    return art;
+  }
+
+  /** she chose another picture on the opening screen: it is saved, its art is loaded, and a new picture of it is made */
+  private async chooseScene(sceneId: string, back: 'loading' | 'ready'): Promise<void> {
+    if (sceneId === this.sceneId && this.art) return;
+    this.sceneId = sceneId;
+    this.c.save('scene', sceneId);
+    this.c.sound.play('pop', 580);
+    this.level.count = Math.min(this.level.count, maxDiffsOf(sceneById(sceneId)));
+    this.show('loading');
+    try {
+      this.art = await this.artFor(sceneId);
+    } catch {
+      /* the scene is drawn with what there is */
+    }
+    if (this.dead || !this.art) return;
+    this.buildPanel();
+    this.newPicture(undefined, false);
+    this.show(back === 'loading' ? 'ready' : back);
   }
 
   private begin(): void {
@@ -266,7 +304,7 @@ class DiffGame {
   private newPicture(seed?: number, play = true): void {
     if (!this.art) return;
     const s = seed ?? 1 + Math.floor(Math.random() * 999999);
-    this.pic = generate(s, SCENE, this.level, this.pool);
+    this.pic = generate(s, this.sceneId, this.level, this.pool);
     this.found = new Set();
     this.hints = 0;
     this.idleT = 0;
@@ -615,6 +653,7 @@ class DiffGame {
       get idleT() { return self.idleT; },
       set idleT(v: number) { self.idleT = v; },
       get level() { return self.level; },
+      get scene() { return self.sceneId; },
       set level(v: Level) { self.level = v; },
       ready: () => self.state === 'ready' || self.state === 'play',
       begin: () => self.begin(),

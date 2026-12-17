@@ -42,10 +42,10 @@ export interface Scene {
   title: string;
   w: number;
   h: number;
-  bg: { src: string; crop: [number, number, number, number]; /** a picture made for the scene (the whole picture, the blanket in it): when the file is there it is the background and the blanket of the code is not drawn */ dedicated?: string };
+  bg: { src?: string; crop?: [number, number, number, number]; /** a picture made for the scene (the whole picture, the blanket in it): when the file is there it is the background and the blanket of the code is not drawn */ dedicated?: string; /** a background drawn by the code (the cafe: wall, windows, counter, table), with no picture file */ painted?: string };
   /** where the blanket of the picture is: [y, left x, right x] of its far edge and of its near edge; what sits on it stands inside */
   blanketArea?: { top: [number, number, number]; bottom: [number, number, number] };
-  blanket: { top: [number, number, number, number]; bottom: [number, number, number, number]; colors: [string, string] };
+  blanket?: { top: [number, number, number, number]; bottom: [number, number, number, number]; colors: [string, string] };
   slots: Slot[];
   pools: Record<string, string[]>;
 }

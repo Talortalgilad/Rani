@@ -52,7 +52,7 @@ export async function loadArt(sceneId: string): Promise<DiffArt> {
   const raw = new Map<string, HTMLCanvasElement>();
   // the picture made for the scene, if its file is there; if not, a part of the background of the chase (and the blanket of the code)
   const ded = scene.bg.dedicated ? await loadImg(`${base()}${scene.bg.dedicated}`) : null;
-  const [bg, ...ims] = await Promise.all([ded ? Promise.resolve(ded) : loadImg(`${base()}${scene.bg.src}`), ...ids.map((id) => loadImg(`${base()}${ASSETS[id].src}`))]);
+  const [bg, ...ims] = await Promise.all([ded ? Promise.resolve(ded) : scene.bg.src ? loadImg(`${base()}${scene.bg.src}`) : Promise.resolve(null), ...ids.map((id) => loadImg(`${base()}${ASSETS[id].src}`))]);
   // one at a time with a breath in between, so that the mark of the loading keeps turning
   for (let i = 0; i < ids.length; i++) {
     const im = ims[i];

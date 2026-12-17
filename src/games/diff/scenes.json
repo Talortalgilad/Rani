@@ -1,5 +1,5 @@
 {
-  "note": "The scenes of 'What changed?' (SPEC-diff.md 4). A scene is planned by hand: a picture for the background (a part of one that is already in the repo), and places. A place has where it stands (x, y: the middle of its bottom edge), the box a thing must fit in (w, h), its layer (higher is in front), and the pool that fills it. The scene is 1000 x 750; the ids of the pools are lists of the pictures of assets.json ('squish' is filled by the squishies of the shelf, or the ready ones). 'size' is 'big' (trees, stalls, the sky, the ones that sit, the corner: they change from fineness 1) or 'small' (the food and the toy: they change from fineness 3); 'ratio' is the height of a small thing as a share of the height of the ones who sit (45 to 55%); 'sameHeight': a thing that replaces another in this place keeps its height. 'maxDiffs' is the most differences that this scene holds (6): a scene with more places holds more. 'bg.dedicated' is a picture made for the scene (the whole picture, with the blanket in it): when the file is there it is the background and the blanket of the code is not drawn. The blanket and the grass are in the picture of the scene (bg.dedicated); 'blanketArea' is where the blanket is (y, left x, right x of its far edge and of its near edge): what sits on it stands inside. The hot-air balloon of the picture is in the background, so it is not in the pool of the sky.",
+  "note": "The scenes of 'What changed?' (SPEC-diff.md 4). A scene is planned by hand: a picture for the background (a part of one that is already in the repo), and places. A place has where it stands (x, y: the middle of its bottom edge), the box a thing must fit in (w, h), its layer (higher is in front), and the pool that fills it. The scene is 1000 x 750; the ids of the pools are lists of the pictures of assets.json ('squish' is filled by the squishies of the shelf, or the ready ones). 'size' is 'big' (trees, stalls, the sky, the ones that sit, the corner: they change from fineness 1) or 'small' (the food and the toy: they change from fineness 3); 'ratio' is the height of a small thing as a share of the height of the ones who sit (45 to 55%); 'sameHeight': a thing that replaces another in this place keeps its height. 'maxDiffs' is the most differences that this scene holds (6): a scene with more places holds more. 'bg.dedicated' is a picture made for the scene (the whole picture, with the blanket in it): when the file is there it is the background and the blanket of the code is not drawn. The blanket and the grass are in the picture of the scene (bg.dedicated); 'blanketArea' is where the blanket is (y, left x, right x of its far edge and of its near edge): what sits on it stands inside. The hot-air balloon of the picture is in the background, so it is not in the pool of the sky. The cafe scene's background is drawn by the code (bg.painted='cafe': wall, windows, menu board, counter, long table); its places are the hanging decorations, the sign, the display shelf, the plant, the three who sit at the table, and the food and the toy on the table in the gaps between them.",
   "scenes": [
     {
       "id": "picnic",
@@ -265,6 +265,232 @@
           672,
           55,
           945
+        ]
+      },
+      "maxDiffs": 6
+    },
+    {
+      "id": "cafe",
+      "title": "בית הקפה של החיות",
+      "w": 1000,
+      "h": 750,
+      "bg": {
+        "painted": "cafe"
+      },
+      "slots": [
+        {
+          "id": "lamp-left",
+          "x": 140,
+          "y": 215,
+          "w": 140,
+          "h": 140,
+          "layer": 1,
+          "pool": "hanging",
+          "size": "big",
+          "shadow": false
+        },
+        {
+          "id": "sign",
+          "x": 500,
+          "y": 195,
+          "w": 170,
+          "h": 145,
+          "layer": 1,
+          "pool": "sign",
+          "size": "big",
+          "shadow": false
+        },
+        {
+          "id": "lamp-right",
+          "x": 860,
+          "y": 215,
+          "w": 140,
+          "h": 140,
+          "layer": 1,
+          "pool": "hanging",
+          "size": "big",
+          "shadow": false
+        },
+        {
+          "id": "shelf",
+          "x": 140,
+          "y": 405,
+          "w": 150,
+          "h": 150,
+          "layer": 1,
+          "pool": "shelf",
+          "size": "big",
+          "shadow": true
+        },
+        {
+          "id": "plant",
+          "x": 860,
+          "y": 405,
+          "w": 160,
+          "h": 160,
+          "layer": 1,
+          "pool": "plant",
+          "size": "big",
+          "shadow": true
+        },
+        {
+          "id": "sit-left",
+          "x": 285,
+          "y": 590,
+          "w": 200,
+          "h": 180,
+          "layer": 3,
+          "pool": "char",
+          "size": "big",
+          "shadow": true,
+          "sameHeight": true
+        },
+        {
+          "id": "sit-mid",
+          "x": 500,
+          "y": 568,
+          "w": 200,
+          "h": 165,
+          "layer": 2,
+          "pool": "squish",
+          "size": "big",
+          "shadow": true,
+          "sameHeight": true
+        },
+        {
+          "id": "sit-right",
+          "x": 715,
+          "y": 590,
+          "w": 200,
+          "h": 180,
+          "layer": 3,
+          "pool": "char",
+          "size": "big",
+          "shadow": true,
+          "sameHeight": true
+        },
+        {
+          "id": "food-1",
+          "x": 392,
+          "y": 652,
+          "w": 130,
+          "h": 130,
+          "layer": 4,
+          "pool": "food",
+          "size": "small",
+          "shadow": true,
+          "sameHeight": true,
+          "ratio": [
+            0.45,
+            0.55
+          ]
+        },
+        {
+          "id": "food-2",
+          "x": 608,
+          "y": 652,
+          "w": 130,
+          "h": 130,
+          "layer": 4,
+          "pool": "food",
+          "size": "small",
+          "shadow": true,
+          "sameHeight": true,
+          "ratio": [
+            0.45,
+            0.55
+          ]
+        },
+        {
+          "id": "food-3",
+          "x": 165,
+          "y": 652,
+          "w": 130,
+          "h": 130,
+          "layer": 4,
+          "pool": "food",
+          "size": "small",
+          "shadow": true,
+          "sameHeight": true,
+          "ratio": [
+            0.45,
+            0.55
+          ]
+        },
+        {
+          "id": "toy",
+          "x": 838,
+          "y": 652,
+          "w": 130,
+          "h": 130,
+          "layer": 5,
+          "pool": "white",
+          "size": "small",
+          "shadow": true,
+          "sameHeight": true,
+          "ratio": [
+            0.45,
+            0.55
+          ]
+        }
+      ],
+      "pools": {
+        "hanging": [
+          "white:star",
+          "white:heart",
+          "white:flower",
+          "white:balloon"
+        ],
+        "sign": [
+          "run:flags",
+          "white:book",
+          "white:house",
+          "park:balloons"
+        ],
+        "shelf": [
+          "food:cake",
+          "food:cupcake",
+          "food:donut",
+          "food:icecream",
+          "food:lollipop",
+          "food:candy"
+        ],
+        "plant": [
+          "park:bush",
+          "park:flowerbed",
+          "park:roundtree",
+          "park:pine"
+        ],
+        "char": [
+          "res:bunny",
+          "res:kitty",
+          "res:panda",
+          "res:unicorn",
+          "res:avocado",
+          "res:bee",
+          "res:dino",
+          "res:frog",
+          "res:penguin",
+          "res:puppy"
+        ],
+        "food": [
+          "food:apple",
+          "food:banana",
+          "food:cheese",
+          "food:chocolate",
+          "food:cookie",
+          "food:egg",
+          "food:pizza",
+          "food:pasta",
+          "food:milk"
+        ],
+        "white": [
+          "white:ball",
+          "white:kite",
+          "white:hat",
+          "white:car",
+          "white:butterfly",
+          "white:shirt"
         ]
       },
       "maxDiffs": 6
