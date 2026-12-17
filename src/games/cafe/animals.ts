@@ -136,3 +136,31 @@ export const ANIMALS: Animal[] = [
   { id: 'mitsi-cat', name: 'מיצי החתולה', greeting: 'היי! אני מיצי החתולה', favourite: 'milk', art: cat },
   { id: 'dubi-bear', name: 'דובי הדוב', greeting: 'שלום שלום! אני דובי הדוב', favourite: 'chocolate-cake', art: bear },
 ];
+
+/** ציפי הציפור, the little waitress who carries the tray to the table. */
+export const WAITRESS = `<svg viewBox="0 0 120 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path class="tail" d="M28 108 Q8 118 6 132 Q24 132 36 120 Z" fill="#5aa7d6" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path class="leg leg-l" d="M52 118 L50 134 M44 134 L56 134" stroke="#e07a4e" stroke-width="4.4" stroke-linecap="round" fill="none"/>
+  <path class="leg leg-r" d="M70 118 L72 134 M66 134 L78 134" stroke="#e07a4e" stroke-width="4.4" stroke-linecap="round" fill="none"/>
+  <ellipse cx="60" cy="86" rx="34" ry="38" fill="#8ecdf0" stroke="${INK}" stroke-width="4"/>
+  <path d="M34 76 Q60 62 86 76 L82 116 Q60 126 38 116 Z" fill="#ffffff" stroke="${INK}" stroke-width="3.6" stroke-linejoin="round"/>
+  <path d="M34 76 Q60 88 86 76" fill="none" stroke="#f2a7bb" stroke-width="5"/>
+  <circle cx="60" cy="100" r="6" fill="#ffd9e8" stroke="${INK}" stroke-width="2.6"/>
+  <path class="wing wing-l" d="M30 74 Q10 86 18 104 Q34 104 38 88 Z" fill="#5aa7d6" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path class="wing wing-r" d="M88 70 Q108 60 112 44 Q96 40 86 56 Z" fill="#5aa7d6" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <g class="head">
+    <circle cx="60" cy="38" r="27" fill="#a8dcf7" stroke="${INK}" stroke-width="4"/>
+    <path d="M48 16 Q52 4 62 8 Q58 16 64 20" fill="none" stroke="#5aa7d6" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="50" cy="36" r="4" fill="${INK}"/>
+    <circle cx="72" cy="36" r="4" fill="${INK}"/>
+    <circle cx="51.4" cy="34.4" r="1.4" fill="#ffffff"/>
+    <circle cx="73.4" cy="34.4" r="1.4" fill="#ffffff"/>
+    <path d="M54 44 L70 44 L62 54 Z" fill="#ffb84d" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="42" cy="47" r="6" fill="#ffd9e8"/>
+    <circle cx="80" cy="47" r="6" fill="#ffd9e8"/>
+    <g transform="translate(84 18)">
+      <path d="M0 0 L-12 -8 Q-16 0 -12 8 Z M0 0 L12 -8 Q16 0 12 8 Z" fill="#ff8fab" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+      <circle r="4" fill="#e2543e" stroke="${INK}" stroke-width="2.4"/>
+    </g>
+  </g>
+</svg>`;

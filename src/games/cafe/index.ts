@@ -7,7 +7,7 @@ import type { GameContext, GameModule } from '../types';
 import { speak, stopSpeaking } from '../../speech';
 import { buzz } from '../../haptics';
 import { MENU, itemById, type MenuItemId } from './menu';
-import { ANIMALS } from './animals';
+import { ANIMALS, WAITRESS } from './animals';
 import {
   CUSTOMERS_PER_DAY,
   TRAY_MAX,
@@ -39,6 +39,7 @@ let tray: MenuItemId[] = [];
 let corrections = 0;
 let served = 0;
 let busy = false; // while the animal reacts, the counter waits
+let phase: 'entering' | 'ordering' | 'serving' = 'ordering';
 
 function later(fn: () => void, ms: number): void {
   timers.push(window.setTimeout(fn, ms));
@@ -88,7 +89,7 @@ function backdropHtml(): string {
       <div class="win-cloud c2"></div>
       <div class="win-hill h1"></div>
       <div class="win-hill h2"></div>
-      <div class="win-tree"></div>
+      <div class="win-tree"></div><div class="win-bird"><i></i></div><div class="win-butterfly"><i></i></div>
     </div>
     <div class="win-frame-v"></div>
     <div class="win-frame-h"></div>
@@ -105,19 +106,33 @@ function backdropHtml(): string {
   <div class="cafe-lamp lamp-a" aria-hidden="true"><span class="lamp-cord"></span><span class="lamp-shade"></span><span class="lamp-glow"></span></div>
   <div class="cafe-lamp lamp-b" aria-hidden="true"><span class="lamp-cord"></span><span class="lamp-shade"></span><span class="lamp-glow"></span></div>
   <div class="cafe-shelf" aria-hidden="true"><span class="shelf-cup"></span><span class="shelf-cup pink"></span><span class="shelf-plant"></span></div>
+  <div class="cafe-door" id="cafe-door" aria-hidden="true"><span class="door-panel"><span class="door-glass"></span><span class="door-sign">פתוח</span><span class="door-knob"></span><span class="door-bell"></span></span></div>
   <div class="cafe-floor" aria-hidden="true"></div>
+  <div class="cafe-light" aria-hidden="true"></div>
   <div class="cafe-rug" aria-hidden="true"></div>`;
 }
 
 /** A background guest at a side table — atmosphere only, not interactive. */
 function sideTableHtml(animalArt: string, side: 'start' | 'end', delay: string): string {
+  const activity = side === 'start' ? 'reading' : 'chatting';
   return `
-  <div class="cafe-side side-${side}" aria-hidden="true">
+  <div class="cafe-side side-${side} ${activity}" data-tap="guest">
+    <div class="side-bubble" aria-hidden="true"><span></span><span></span><span></span></div>
     <div class="side-animal" style="animation-delay:${delay}">${animalArt}</div>
+    ${side === 'start' ? '<div class="side-paper" aria-hidden="true"><i></i><i></i><i></i></div>' : ''}
     <div class="side-table">
       <span class="side-cup"><span class="steam"><i></i><i></i></span></span>
     </div>
   </div>`;
+}
+
+function confettiHtml(): string {
+  return `<div class="cafe-confetti" aria-hidden="true">${'<span></span>'.repeat(26)}</div>`;
+}
+
+function waitressHtml(orderArt: string): string {
+  return `<div class="waitress-art">${WAITRESS}</div>
+    <span class="waitress-tray"><span class="fly-items">${orderArt}</span></span>`;
 }
 
 function renderStart(): void {
@@ -142,10 +157,34 @@ function startDay(): void {
   tray = [];
   corrections = 0;
   served = 0;
-  busy = false;
+  busy = true;
+  phase = 'entering';
   screen = 'day';
   render();
-  greet();
+  enterCustomer();
+}
+
+function enterCustomer(): void {
+  phase = 'entering';
+  busy = true;
+  const scene = root?.querySelector<HTMLElement>('.cafe-scene');
+  scene?.classList.add('cam-enter');
+  ctx!.sound.play('bell', 1318);
+  later(() => ctx!.sound.play('bell', 1568), 160);
+  for (let i = 0; i < 5; i++) later(() => ctx!.sound.play('step', 170), 350 + i * 230);
+  later(() => {
+    root?.querySelector('#cafe-door')?.classList.add('closed');
+  }, 500);
+  later(() => {
+    if (screen !== 'day') return;
+    busy = false;
+    phase = 'ordering';
+    scene?.classList.remove('cam-enter');
+    root?.querySelector('#cafe-bubble')?.classList.add('shown');
+    root?.querySelector('#cafe-speak')?.classList.add('shown');
+    ctx!.sound.play('pop', 880);
+    greet();
+  }, 1750);
 }
 
 function greet(): void {
@@ -164,7 +203,8 @@ function renderDay(): void {
   }
   top.append(progress);
 
-  const scene = el('div', 'cafe-scene', backdropHtml());
+  const scene = el('div', `cafe-scene daypart-${Math.min(customerIndex, 2)}`, backdropHtml());
+  scene.addEventListener('click', onSceneTap);
   const others = ANIMALS.filter((a) => a.id !== c.animal.id);
   scene.innerHTML += sideTableHtml(others[0].art, 'start', '-0.6s');
   scene.innerHTML += sideTableHtml(others[1].art, 'end', '-1.9s');
@@ -175,6 +215,7 @@ function renderDay(): void {
   scene.append(bubble);
 
   const speakBtn = el('button', 'cafe-speak', '🔊');
+  speakBtn.id = 'cafe-speak';
   speakBtn.setAttribute('aria-label', 'להקריא את ההזמנה');
   speakBtn.addEventListener('click', () => {
     if (!busy) greet();
@@ -281,24 +322,23 @@ function serveTray(): void {
   }
 
   busy = true;
+  phase = 'serving';
   served++;
   tray = [];
   refreshTray();
   setBubble('תודה! טעים מאוד');
-  speak('תודה! טעים מאוד');
   ctx!.sound.play('correct');
   buzz(20);
 
   const customerEl = root?.querySelector<HTMLElement>('#cafe-customer');
   customerEl?.classList.remove('asking');
-  customerEl?.classList.add('happy');
   const scene = root?.querySelector<HTMLElement>('.cafe-scene');
+  scene?.classList.add('cam-serve');
   if (scene) {
     const orderArt = c.order.map((id) => `<span class="fly-item">${itemById(id).art}</span>`).join('');
-    scene.append(el('div', 'cafe-flying-tray', `<span class="fly-items">${orderArt}</span>`));
-    const hearts = el('div', 'cafe-hearts');
-    hearts.innerHTML = '<span></span><span></span><span></span><span></span><span></span>';
-    scene.append(hearts);
+    const waitress = el('div', 'cafe-waitress', waitressHtml(orderArt));
+    scene.append(waitress);
+    for (let i = 0; i < 6; i++) later(() => ctx!.sound.play('step', 190), 120 + i * 170);
   }
   later(() => {
     const servedBox = root?.querySelector<HTMLElement>('#cafe-served');
@@ -308,11 +348,32 @@ function serveTray(): void {
         '<span class="steam big"><i></i><i></i><i></i></span>';
       servedBox.classList.add('on');
     }
-  }, 650);
+    customerEl?.classList.add('happy', 'tasting');
+    speak('תודה! טעים מאוד');
+    ctx!.sound.play('bonus');
+    scene?.querySelectorAll('.cafe-side').forEach((g) => g.classList.add('clapping'));
+    if (scene) {
+      scene.insertAdjacentHTML('beforeend', confettiHtml());
+      const hearts = el('div', 'cafe-hearts');
+      hearts.innerHTML = '<span></span><span></span><span></span><span></span><span></span>';
+      scene.append(hearts);
+    }
+    for (let i = 0; i < 4; i++) later(() => ctx!.sound.play('pop', 740 + i * 90), i * 180);
+  }, 1150);
 
   const save = saveState();
   save.visits[c.animal.id] = (save.visits[c.animal.id] ?? 0) + 1;
   ctx!.save('cafe', save);
+
+  later(() => {
+    customerEl?.classList.remove('tasting');
+    customerEl?.classList.add('leaving');
+    root?.querySelector('#cafe-door')?.classList.remove('closed');
+    root?.querySelector('#cafe-door')?.classList.add('open');
+    setBubble('להתראות!');
+    ctx!.sound.play('bell', 1568);
+    for (let i = 0; i < 4; i++) later(() => ctx!.sound.play('step', 170), 200 + i * 220);
+  }, 2500);
 
   later(() => {
     busy = false;
@@ -320,9 +381,49 @@ function serveTray(): void {
     if (customerIndex >= customers.length) finishDay();
     else {
       render();
-      greet();
+      enterCustomer();
     }
-  }, 1900);
+  }, 3600);
+}
+
+function onSceneTap(e: MouseEvent): void {
+  if (paused || screen !== 'day') return;
+  const t = e.target as HTMLElement;
+  const guest = t.closest('.cafe-side');
+  const customerEl = root?.querySelector<HTMLElement>('#cafe-customer');
+  if (t.closest('#cafe-customer') && customerEl) {
+    customerEl.classList.remove('giggle');
+    void customerEl.offsetWidth;
+    customerEl.classList.add('giggle');
+    ctx!.sound.play('boing');
+    later(() => customerEl.classList.remove('giggle'), 700);
+    return;
+  }
+  if (guest) {
+    guest.classList.remove('giggle');
+    void (guest as HTMLElement).offsetWidth;
+    guest.classList.add('giggle');
+    ctx!.sound.play('pop', 980);
+    later(() => guest.classList.remove('giggle'), 700);
+    return;
+  }
+  const lamp = t.closest('.cafe-lamp');
+  if (lamp) {
+    lamp.classList.remove('swing-big');
+    void (lamp as HTMLElement).offsetWidth;
+    lamp.classList.add('swing-big');
+    ctx!.sound.play('bell', 1760);
+    later(() => lamp.classList.remove('swing-big'), 1400);
+    return;
+  }
+  if (t.closest('.cafe-window')) {
+    const win = t.closest('.cafe-window');
+    win?.classList.remove('bird-visit');
+    void (win as HTMLElement).offsetWidth;
+    win?.classList.add('bird-visit');
+    ctx!.sound.play('star', 1320);
+    later(() => win?.classList.remove('bird-visit'), 2600);
+  }
 }
 
 function finishDay(): void {
@@ -340,9 +441,16 @@ function finishDay(): void {
 
 function renderSummary(): void {
   const stars = starsForDay(corrections);
-  const scene = el('div', 'cafe-scene cafe-scene-full', backdropHtml());
+  const scene = el('div', 'cafe-scene cafe-scene-full daypart-2', backdropHtml());
+  scene.innerHTML += sideTableHtml(ANIMALS[0].art, 'start', '0s');
+  scene.innerHTML += sideTableHtml(ANIMALS[2].art, 'end', '-0.8s');
+  scene.querySelectorAll('.cafe-side').forEach((g) => g.classList.add('clapping'));
+  scene.insertAdjacentHTML('beforeend', confettiHtml());
+  const party = el('div', 'cafe-party');
+  party.innerHTML = ANIMALS.map((a) => `<span class="party-animal">${a.art}</span>`).join('');
+  scene.append(party);
   root!.append(scene);
-  const overlay = el('div', 'cafe-overlay cafe-overlay-soft');
+  const overlay = el('div', 'cafe-overlay cafe-overlay-soft cafe-overlay-party');
   overlay.append(el('h2', '', 'סוף היום בבית הקפה'));
   const starRow = el(
     'div',
@@ -384,8 +492,14 @@ const cafe: GameModule = {
   resume() {
     paused = false;
     root?.classList.remove('paused');
-    // If we were mid-reaction when paused, move on to the next customer.
-    if (screen === 'day' && busy) {
+    if (screen === 'day' && busy && phase === 'entering') {
+      busy = false;
+      phase = 'ordering';
+      root?.querySelector('#cafe-bubble')?.classList.add('shown');
+      root?.querySelector('#cafe-speak')?.classList.add('shown');
+      root?.querySelector('#cafe-door')?.classList.add('closed');
+    } else if (screen === 'day' && busy) {
+      // If we were mid-reaction when paused, move on to the next customer.
       busy = false;
       customerIndex++;
       if (customerIndex >= customers.length) finishDay();
