@@ -17,7 +17,9 @@ export type SoundName =
   | 'step' | 'jump' | 'land' | 'star' | 'gate' | 'squash'
   // the surprises of the chase: the magnet, the shield, the lightning, an obstacle that flies aside, Shovi lets a balloon go, the giant, a balloon that was caught
   | 'magnet' | 'shield' | 'zap' | 'whoosh' | 'drop' | 'giant' | 'pluck'
-  | 'thock' | 'blast' | 'arpeggio' | 'streak' | 'trayin' | 'fanfare' | 'gentle';
+  | 'thock' | 'blast' | 'arpeggio' | 'streak' | 'trayin' | 'fanfare' | 'gentle'
+  // spot the difference: a soft nudge on an empty tap, a bright chime when one is found
+  | 'nudge' | 'found';
 
 export interface SoundApi {
   /** `pitch` (Hz) applies to 'pop', 'bell' and 'tick'. */
@@ -242,6 +244,13 @@ export const sound: SoundApi = {
           break;
         case 'gentle':
           notes([392, 494, 587, 523, 659, 784], 0.16, 0.3, 'sine', 0.2);
+          break;
+        case 'nudge':
+          tone(320, 0, 0.1, 'sine', 0.1, 260);
+          break;
+        case 'found':
+          notes([659.25, 987.77], 0.09, 0.22, 'sine', 0.26);
+          tone(1318.5, 0.09, 0.3, 'triangle', 0.1);
           break;
         case 'crack': tone(240, 0, 0.09, 'square', 0.1, 140); break;
         case 'correct': notes([523.25, 659.25, 783.99], 0.09, 0.2, 'triangle', 0.3); break;
